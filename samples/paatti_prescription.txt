@@ -1,0 +1,44 @@
+SYNTHETIC SAMPLE PRESCRIPTION - NOT A REAL PATIENT - FOR DEMO AND TESTING ONLY
+========================================================================
+DR. MEENAKSHI SUNDARAM, MD (GERIATRICS)
+Arogya Multispeciality Clinic (SAMPLE)
+West Masi Street, Madurai - 625001, Tamil Nadu
+Reg. No. TN/MMC/000000 (sample)
+------------------------------------------------------------------------
+Date            : 22-Nov-2026
+Patient Name    : Saraswathi ("Paatti")
+Age / Sex       : 76 Years / Female
+Patient ID      : AMC-2026-0789
+Weight          : 58 kg
+BP (clinic)     : 152/92 mmHg  (recheck advised)
+------------------------------------------------------------------------
+COMPLAINTS
+- Knee pain both sides, worse while climbing stairs (since 2 years)
+- Giddiness in the morning, on and off
+- Reports forgetting the afternoon tablet often
+------------------------------------------------------------------------
+DIAGNOSIS ON FILE
+- Osteoarthritis, both knees
+- Essential hypertension
+------------------------------------------------------------------------
+Rx
+1. Tab. Amlodipine 5 mg
+   Morning once daily, after breakfast (1-0-0), for 30 days
+2. Tab. Paracetamol 650 mg
+   Only when knee pain is severe. Max 3 tablets per day. After food.
+3. Tab. Calcium Carbonate 500 mg + Vitamin D3 250 IU
+   Once daily after lunch (0-1-0), for 60 days
+------------------------------------------------------------------------
+ADVICE
+1. Check BP at home once daily in the morning and note the readings.
+2. Avoid stairs when knee pain is severe. Gentle stretching is fine.
+3. Come back with BP readings and knee pain score in 4 weeks.
+------------------------------------------------------------------------
+Follow-up : 20-Dec-2026
+Doctor Note (in Tamil): "மருந்தை நேரத்தில் சாப்பிட வேண்டும். மயக்கம்
+அதிகமாக இருந்தால் உடனே வரவும்." (Take the tablets on time. If giddiness
+becomes severe, come at once.)
+------------------------------------------------------------------------
+This is a synthetic prescription generated for the Arogya Brain demo.
+It does not describe any real person and must not be used for medical care.
+========================================================================

@@ -1,0 +1,41 @@
+SYNTHETIC SAMPLE REPORT - NOT A REAL PATIENT - FOR DEMO AND TESTING ONLY
+========================================================================
+CHENNAI METRO LABS (SAMPLE)
+Anna Nagar, Chennai - 600040, Tamil Nadu
+Ph: 044-000-0000 (sample)
+------------------------------------------------------------------------
+PATIENT DETAILS
+Name            : Mrs. Lakshmi K ("Amma")
+Age / Sex       : 53 Years / Female
+Date of Birth   : 25-Aug-1972
+Patient ID      : CML-2026-11872
+Referred By     : Dr. A. Priya, MD (Family Medicine)
+Sample Date     : 20-Nov-2026, 08:05 AM
+Report Date     : 20-Nov-2026, 06:30 PM
+Order           : Thyroid Profile with Anti-TPO Antibodies
+------------------------------------------------------------------------
+
+THYROID FUNCTION TEST
+Test                     Result     Unit       Reference Range    Flag
+Thyroid Stimulating Hormone (TSH)
+                         8.6        mIU/L      0.4 - 4.5          HIGH
+Free T4 (FT4)            0.72       ng/dL      0.8 - 1.8          LOW
+Free T3 (FT3)            2.1        pg/mL      2.3 - 4.2          LOW
+Anti-TPO Antibodies      145        IU/mL      < 34               HIGH
+------------------------------------------------------------------------
+
+HAEMOGLOBIN
+Test                     Result     Unit       Reference Range    Flag
+Hemoglobin               11.2       g/dL       12.0 - 15.5        LOW
+------------------------------------------------------------------------
+
+INTERPRETATION (for treating physician review only):
+The pattern shows raised TSH with low Free T4 and raised Anti-TPO
+antibodies. This is consistent with primary hypothyroidism. The patient
+reports on-and-off tiredness and weight gain. Current prescription:
+Levothyroxine 50 mcg once daily on empty stomach. Dose and timing must be
+confirmed by the treating doctor only.
+------------------------------------------------------------------------
+This is a synthetic report generated for the Arogya Brain demo.
+It does not describe any real person and must not be used for medical care.
+========================================================================
