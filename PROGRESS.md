@@ -353,6 +353,138 @@ Not checked here:
 
 ---
 
+## Phase 3 fresh-eyes review (applied in the Phase 4 commit)
+
+The router, agents and save flow were reviewed again. These clean fixes were
+made:
+
+- `injection_filter.py`: tightened instruction patterns so normal medical prose
+  is kept (for example "may act as a vasodilator" and "do not disregard safety
+  rules"). Negated phrases and role words are handled more carefully.
+- `lab_expert.py`: removed unused logging code and a redundant mode expression.
+- `llm/router.py`: removed the unused `DEFAULT_TIMEOUT` constant.
+- `document_vision.py` and `extraction.py`: confidence clamping now rejects
+  NaN and infinite values and returns 0.0.
+- Extraction save is now idempotent: `save_document_extraction` deletes earlier
+  `lab_results` and `medications` rows for the same document in the same
+  transaction before inserting the new rows. Migration 005 replaces the
+  function, and the fake gateway mirrors this behavior.
+- Added regression tests in `tests/test_phase3_review.py`.
+
+---
+
+## Phase 4 — RAG and medicine agents (COMPLETE, per supplied Phase 4 spec)
+
+Note: this Phase 4 slice is the user-supplied RAG and medicine agent scope.
+The earlier substitute phase plan below lists debate council as phase 4; that
+broader work is still not started.
+
+### Completed tasks
+
+- [x] `apps/api/app/services/embeddings.py`: lazy local
+      `intfloat/multilingual-e5-small` model, 384-dim normalized vectors,
+      `passage: ` prefix for stored chunks and `query: ` prefix for searches,
+      dimension and finite-value checks, and pgvector literal packing.
+- [x] `apps/api/app/services/rag.py`: embeds the query, calls
+      `match_knowledge` with top-k = 5, filters similarity >= 0.75, returns
+      `Citation(chunk_id, source, title, snippet)` items. When nothing passes,
+      it returns message `no reliable reference found` instead of guessing.
+- [x] `apps/api/data/kb/*.md`: 11 short reference notes in our own words with
+      `title`, `category` and `source` front-matter. They cover metformin with
+      contrast dye and alcohol, amlodipine with grapefruit, levothyroxine with
+      calcium and iron, NSAIDs with blood-pressure medicines and CKD in older
+      adults, elder medicine cautions, HbA1c and TSH lab notes, Indian food and
+      nutrition notes, and generic medicines with Jan Aushadhi.
+- [x] `apps/api/scripts/ingest_kb.py`: parses front-matter, chunks at about
+      500 word-tokens with 50 overlap, adds the passage prefix through
+      `LocalEmbeddings`, embeds, upserts on `chunk_id` (no duplicates on re-run)
+      and prunes chunks no longer present. Uses the service role key from the
+      server environment only. CLI: `python scripts/ingest_kb.py` from
+      `apps/api`.
+- [x] `apps/api/data/interactions.json`: deterministic drug-pair rules with
+      pair, severity, mechanism, `when_to_ask_doctor` and RAG query. Also holds
+      data-driven elder cautions (NSAID + CKD at age 60+, NSAIDs at age 65+)
+      and allergy groups (penicillin, sulfa, NSAIDs).
+- [x] `apps/api/data/generics.json`: brand to salt to generic entries with
+      approximate prices, Jan Aushadhi flag and approximate Jan Aushadhi
+      price, plus salt aliases and combination generics.
+- [x] `apps/api/app/services/drug_names.py`: normalization maps brand names,
+      salts, strengths and combinations to canonical ingredient keys. Example:
+      `Glycomet 500` and `Metformin 500 mg` both map to `metformin`.
+- [x] `apps/api/app/agents/medicine_safety.py`: family-wide agent. Pulls active
+      medicines for all members, then checks drug-drug interactions (rules
+      first, then RAG for explanation and citations), duplicate salts across
+      the family, elder-risk cautions from age and conditions, and allergy
+      conflicts. It emits `Finding` objects with severity, confidence,
+      `citation_chunk_ids` and full citations. Wording is guidance only. If RAG
+      fails, deterministic findings still return, descriptions say "no reliable
+      reference found", and `rag` is marked degraded.
+- [x] `apps/api/app/agents/cost_saver.py`: looks up same-salt generics and
+      labels every price approximate (`*_approx_inr`, `price_label`,
+      `prices_approximate`, `price_note`).
+- [x] `apps/api/app/routers/medicine_safety.py`: `GET
+      /api/v1/families/{family_id}/medicine-safety`. Returns findings, the
+      member x medicine matrix with severity and citations, and cost-saving
+      suggestions. Requires family membership; viewers can read; a user from
+      another family gets 404.
+- [x] `apps/api/app/agents/state.py`: added `Citation`, extended `Finding`
+      (title, confidence, citations, member and medicine links), plus matrix,
+      cost-saver and endpoint response models.
+- [x] `supabase/migrations/005_phase4_knowledge.sql`: creates
+      `knowledge_chunks` with RLS (read-only for authenticated users, writes
+      for service_role), HNSW cosine index, `match_knowledge(p_query_embedding,
+      p_match_count)` RPC, and replaces `save_document_extraction` with
+      delete-then-insert for idempotent extraction.
+- [x] `supabase/seed.sql`: added `ckd_stage_3` to Paatti's conditions and an
+      as-needed Ibuprofen 400 mg medicine row, so the seed family check flags
+      the NSAID + CKD pair with high severity and lists generic alternatives.
+- [x] `apps/api/app/config.py`, `.env.example`, `docker-compose.yml`,
+      `apps/api/Dockerfile`, `apps/api/pyproject.toml`: added RAG/embedding
+      settings, `sentence-transformers` dependency, pre-download of the e5
+      model in the image, scripts copied into the image, and the service role
+      key passed to the API container for the ingestion script (still never
+      used by request handlers).
+- [x] Tests: `test_embeddings.py`, `test_rag.py`, `test_kb_ingestion.py`,
+      `test_drug_names.py`, `test_medicine_safety.py`,
+      `test_medicine_safety_api.py`, `test_phase3_review.py`; fake gateway now
+      supports `match_knowledge` and idempotent extraction save.
+
+### Phase 4 validation (2026-12-20)
+
+| Check | Result |
+|-------|--------|
+| `ruff check .` in `apps/api` | Pass |
+| `black --check .` in `apps/api` | Pass |
+| `pytest -q` in `apps/api` | Pass: 165 tests (115 previous + 50 new) |
+| Normalization | Pass: brand and salt names map to the same ingredient; combo brands and salts map to combination generics |
+| Seed grandmother CKD + NSAID | Pass: Paatti age 76 with `ckd_stage_3` and Ibuprofen flagged `high`; rule interaction with amlodipine flagged `moderate` |
+| Cross-member duplicate salt | Pass: Appa `Dolo 650` + Amma `Paracetamol 650 mg` detected as duplicate salt across members |
+| Low-similarity query | Pass: RAG returns `no reliable reference found`; agent findings carry no citation and keep the phrase |
+| Knowledge-based citations | Pass: every `drug_interaction` and `elder_caution` finding has at least one citation when RAG returns results |
+| RLS / access on endpoint | Pass: outsider from another family gets 404 `NOT_FOUND`; viewer gets 200; unauthenticated gets 401 |
+| Ingestion idempotency | Pass: two runs produce the same chunk set and count; removed notes are pruned; upsert uses `on_conflict=chunk_id` |
+| Embeddings | Pass with fake model: model name `intfloat/multilingual-e5-small`, `passage: ` and `query: ` prefixes, 384 dims, wrong dims rejected |
+| RAG | Pass with fake gateway: top-k passed to SQL, threshold 0.75 inclusive, citations have all fields, low scores filtered |
+| Cost Saver | Pass: Glycomet -> Metformin with approximate brand/generic/Jan Aushadhi prices; all prices labelled approximate |
+| `pglast` on `005_phase4_knowledge.sql` and updated seed | Pass: 20 + 14 statements |
+| JSON rule files | Pass: `interactions.json` and `generics.json` parse cleanly |
+| `docker compose config -q` | Pass |
+
+Not checked here:
+
+- Real loading of `intfloat/multilingual-e5-small` and real embedding
+  similarity scores (no sentence-transformers/torch in this VM). Embedding and
+  RAG tests use a fake embedder and fake gateway.
+- Execution of migration 005 and the ingestion script against live Supabase /
+  PostgreSQL (no database or Docker daemon here).
+- Running `scripts/ingest_kb.py` against real Supabase credentials; only request
+  shapes were checked with `httpx.MockTransport` and a fake store.
+- Live seed-family check through the running API with real embedded KB chunks;
+  the endpoint flow was tested with mocked gateway tables and a fake embedder.
+- Docker image build for `apps/api` with the new e5 model download.
+
+---
+
 ## Earlier Phase 2 build — AI engine core (COMPLETE, kept)
 
 Status: OCR ingestion, local embeddings, Supabase persistence and memory

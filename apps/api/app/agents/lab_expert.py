@@ -8,7 +8,6 @@ model failure can never change a classification.
 from __future__ import annotations
 
 import json
-import logging
 from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -26,8 +25,6 @@ from .state import (
     LabExplanations,
     LabValue,
 )
-
-logger = logging.getLogger(__name__)
 
 DATA_PATH = Path(__file__).resolve().parents[2] / "data" / "lab_ranges.json"
 
@@ -374,7 +371,7 @@ class LabExpertAgent:
             output=LabExpertOutput(lab_values=classified, classification_counts=counts),
             provider=llm_result.provider,
             model=llm_result.model,
-            mode=llm_result.mode if llm_result.mode != "llm" else "llm",
+            mode=llm_result.mode,
             repair_attempts=llm_result.repair_attempts,
             degraded_agents=degraded_agents,
             errors=list(llm_result.errors),

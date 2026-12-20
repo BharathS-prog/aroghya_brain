@@ -15,6 +15,7 @@ DocumentStatus = Literal[
 ]
 AgentStatus = Literal["ok", "degraded"]
 Severity = Literal["info", "low", "moderate", "high", "critical"]
+MatrixSeverity = Literal["none", "info", "low", "moderate", "high", "critical"]
 TriggerType = Literal["document_upload", "wearable_alert", "what_if", "voice_query"]
 
 
@@ -71,15 +72,34 @@ class Medicine(BaseModel):
     confirmed_by_user: bool = False
 
 
+class Citation(BaseModel):
+    """One knowledge-base chunk used to support a finding."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    chunk_id: str = Field(min_length=1, max_length=160)
+    source: str = Field(default="", max_length=300)
+    title: str = Field(default="", max_length=300)
+    snippet: str = Field(default="", max_length=600)
+
+
 class Finding(BaseModel):
-    """A printed fact worth showing. Never a diagnosis."""
+    """A printed fact or safety flag worth showing. Never a diagnosis."""
 
     model_config = ConfigDict(extra="ignore")
 
     category: str = Field(default="observation", max_length=60)
+    title: str | None = Field(default=None, max_length=200)
     description: str = Field(min_length=1, max_length=600)
     severity: Severity = "info"
+    confidence: float = Field(default=0.0, ge=0.0, le=1.0)
     evidence: str | None = Field(default=None, max_length=300)
+    citation_chunk_ids: list[str] = Field(default_factory=list)
+    citations: list[Citation] = Field(default_factory=list)
+    member_id: str | None = None
+    member_name: str | None = None
+    medicine_ids: list[str] = Field(default_factory=list)
+    medicine_names: list[str] = Field(default_factory=list)
 
 
 class ExtractedDocument(BaseModel):
@@ -132,6 +152,83 @@ class ExtractionResponse(BaseModel):
     saved: SaveResult = Field(default_factory=SaveResult)
     degraded_agents: list[str] = Field(default_factory=list)
     errors: list[str] = Field(default_factory=list)
+
+
+class MedicineMatrixRow(BaseModel):
+    """One medicine in the member-by-medicine safety matrix."""
+
+    medicine_id: str
+    name: str
+    dosage: str | None = None
+    ingredients: list[str] = Field(default_factory=list)
+    severity: MatrixSeverity = "none"
+    citations: list[Citation] = Field(default_factory=list)
+
+
+class MemberMedicineMatrix(BaseModel):
+    """All active medicines and safety severity for one family member."""
+
+    member_id: str
+    member_name: str
+    nickname: str | None = None
+    relationship: str | None = None
+    age: int | None = None
+    conditions: list[str] = Field(default_factory=list)
+    allergies: list[str] = Field(default_factory=list)
+    medicines: list[MedicineMatrixRow] = Field(default_factory=list)
+
+
+class MedicineSafetyOutput(BaseModel):
+    family_id: str | None = None
+    findings: list[Finding] = Field(default_factory=list)
+    interaction_matrix: list[MemberMedicineMatrix] = Field(default_factory=list)
+    no_reliable_reference_found: bool = False
+
+
+class CostSavingSuggestion(BaseModel):
+    """One same-salt generic suggestion. Every price is approximate."""
+
+    member_id: str | None = None
+    member_name: str | None = None
+    medicine_id: str | None = None
+    medicine_name: str
+    dosage: str | None = None
+    salt: str
+    generic_name: str
+    brand_name: str | None = None
+    brand_price_approx_inr: float | None = None
+    generic_price_approx_inr: float | None = None
+    jan_aushadhi: bool = False
+    jan_aushadhi_price_approx_inr: float | None = None
+    estimated_saving_approx_inr: float | None = None
+    pack: str | None = None
+    price_label: str = "approximate"
+
+
+class CostSaverOutput(BaseModel):
+    suggestions: list[CostSavingSuggestion] = Field(default_factory=list)
+    total_potential_saving_approx_inr: float = 0.0
+    prices_approximate: bool = True
+    price_note: str = "All prices are approximate and may vary by pharmacy, pack size and city."
+
+
+class MedicineSafetyResponse(BaseModel):
+    """Response for GET /families/{id}/medicine-safety."""
+
+    family_id: str
+    findings: list[Finding] = Field(default_factory=list)
+    interaction_matrix: list[MemberMedicineMatrix] = Field(default_factory=list)
+    cost_savings: list[CostSavingSuggestion] = Field(default_factory=list)
+    total_potential_saving_approx_inr: float = 0.0
+    prices_approximate: bool = True
+    price_note: str = "All prices are approximate and may vary by pharmacy, pack size and city."
+    degraded_agents: list[str] = Field(default_factory=list)
+    errors: list[str] = Field(default_factory=list)
+    disclaimer: str = (
+        "Arogya Brain is not a doctor. These are safety notes for discussion only, "
+        "not a diagnosis or prescription. Do not start, stop or change any medicine "
+        "without your doctor."
+    )
 
 
 T = TypeVar("T", bound=BaseModel)

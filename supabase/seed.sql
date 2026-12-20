@@ -47,7 +47,7 @@ values
   ('a0000000-0000-4000-8000-000000000003', 'f0000000-0000-4000-8000-000000000001',
    'Saraswathi', 'Paatti', 'grandmother', '1950-01-05', 'female',
    'A+', 150.0, 58.0,
-   array['osteoarthritis', 'hypertension'],
+   array['osteoarthritis', 'hypertension', 'ckd_stage_3'],
    array['sulfa_drugs'],
    array['father_hypertension'],
    'ta'),
@@ -256,6 +256,10 @@ values
   ('ed000000-0000-4000-8000-000000000006', 'f0000000-0000-4000-8000-000000000001',
    'a0000000-0000-4000-8000-000000000003', 'd1000000-0000-4000-8000-000000000003', 'Calcium Carbonate + Vitamin D3',
    '500 mg + 250 IU', 'Once daily after lunch', 'oral', 'Bone health',
+   'Dr. Meenakshi Sundaram', '2026-11-22', true),
+  ('ed000000-0000-4000-8000-000000000007', 'f0000000-0000-4000-8000-000000000001',
+   'a0000000-0000-4000-8000-000000000003', null, 'Ibuprofen', '400 mg',
+   'Only when knee pain is severe, after food', 'oral', 'Knee pain (osteoarthritis)',
    'Dr. Meenakshi Sundaram', '2026-11-22', true)
 on conflict (id) do nothing;
 

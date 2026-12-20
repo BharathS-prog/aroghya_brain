@@ -28,7 +28,6 @@ logger = logging.getLogger(__name__)
 PROVIDER_NAMES = ("gemini", "groq", "ollama")
 FALLBACK_ORDER = ("groq", "ollama")
 DEFAULT_BACKOFF = (1.0, 2.0, 4.0)
-DEFAULT_TIMEOUT = 30.0
 
 RuleFallback = Callable[[], BaseModel | dict[str, Any] | None | Awaitable[Any]]
 

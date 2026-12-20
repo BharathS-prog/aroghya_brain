@@ -15,7 +15,8 @@ from .errors import register_exception_handlers
 from .llm.router import LLMRouter
 from .logging import RequestIDMiddleware, configure_logging
 from .rate_limit import limiter, set_upload_rate_limit
-from .routers import documents, families, members
+from .routers import documents, families, medicine_safety, members
+from .services.embeddings import LocalEmbeddings
 from .services.ocr import OCRService
 
 
@@ -36,6 +37,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.limiter = limiter
     app.state.ocr_service = OCRService(settings)
     app.state.llm_router = LLMRouter(settings)
+    app.state.embeddings = LocalEmbeddings(settings)
     set_upload_rate_limit(settings.upload_rate_limit)
 
     register_exception_handlers(app)
@@ -64,12 +66,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "ocr_languages": settings.ocr_languages,
             "llm_provider": settings.llm_provider,
             "llm_chain": app.state.llm_router.provider_chain,
+            "kb_embedding_model": settings.kb_embedding_model,
+            "rag_top_k": settings.rag_top_k,
+            "rag_similarity_threshold": settings.rag_similarity_threshold,
             "timestamp": datetime.now(UTC).isoformat(),
         }
 
     app.include_router(families.router, prefix=settings.api_prefix)
     app.include_router(members.router, prefix=settings.api_prefix)
     app.include_router(documents.router, prefix=settings.api_prefix)
+    app.include_router(medicine_safety.router, prefix=settings.api_prefix)
 
     logger.info(
         "API started (env=%s, supabase_configured=%s, jwt_configured=%s)",

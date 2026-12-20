@@ -26,6 +26,8 @@ FAMILY_ID = "f0000000-0000-4000-8000-000000000001"
 OTHER_FAMILY_ID = "f0000000-0000-4000-8000-000000000002"
 MEMBER_APPA = "a0000000-0000-4000-8000-000000000001"
 MEMBER_AMMA = "a0000000-0000-4000-8000-000000000002"
+MEMBER_PAATTI = "a0000000-0000-4000-8000-000000000003"
+MEMBER_ARJUN = "a0000000-0000-4000-8000-000000000004"
 OTHER_MEMBER = "a0000000-0000-4000-8000-000000000099"
 
 OWNER_ID = "d0000000-0000-4000-8000-000000000001"
@@ -77,6 +79,61 @@ def make_token(
 
 def auth_header(user_id: str, **kwargs: Any) -> dict[str, str]:
     return {"Authorization": f"Bearer {make_token(user_id, **kwargs)}"}
+
+
+def unit_vector(index: int = 0, dimensions: int = 384) -> list[float]:
+    vector = [0.0] * dimensions
+    vector[index] = 1.0
+    return vector
+
+
+def _parse_vector(value: Any) -> list[float]:
+    if isinstance(value, (list, tuple)):
+        return [float(item) for item in value]
+    if isinstance(value, str):
+        cleaned = value.strip().strip("[]{}")
+        if not cleaned:
+            return []
+        parts = cleaned.split(",")
+        return [float(part) for part in parts if part.strip()]
+    return []
+
+
+def _cosine_similarity(first: list[float], second: list[float]) -> float:
+    if not first or len(first) != len(second):
+        return 0.0
+    dot = sum(a * b for a, b in zip(first, second, strict=True))
+    first_norm = sum(a * a for a in first) ** 0.5
+    second_norm = sum(b * b for b in second) ** 0.5
+    if first_norm == 0.0 or second_norm == 0.0:
+        return 0.0
+    return dot / (first_norm * second_norm)
+
+
+class FakeEmbeddings:
+    """Deterministic embedder for RAG tests (default query = first unit axis)."""
+
+    def __init__(
+        self,
+        *,
+        query_vector: list[float] | None = None,
+        passage_vector: list[float] | None = None,
+    ) -> None:
+        self.query_vector = list(query_vector or unit_vector(0))
+        self.passage_vector = list(passage_vector or unit_vector(0))
+        self.query_calls: list[str] = []
+        self.passage_calls: list[list[str]] = []
+        self.model_name = "fake-e5"
+        self.dimensions = len(self.query_vector)
+
+    async def embed_query(self, text: str) -> list[float]:
+        self.query_calls.append(text)
+        return list(self.query_vector)
+
+    async def embed_passages(self, texts: Any) -> list[list[float]]:
+        items = list(texts)
+        self.passage_calls.append(items)
+        return [list(self.passage_vector) for _ in items]
 
 
 class FakeSupabaseGateway:
@@ -202,6 +259,27 @@ class FakeSupabaseGateway:
         from app.errors import DatabaseError as _DatabaseError
 
         self.rpc_calls.append((function, dict(params)))
+        if function == "match_knowledge":
+            query = _parse_vector(params.get("p_query_embedding"))
+            try:
+                limit = max(1, min(int(params.get("p_match_count", 5)), 50))
+            except (TypeError, ValueError):
+                limit = 5
+            scored: list[dict[str, Any]] = []
+            for chunk in self.tables.get("knowledge_chunks", []):
+                vector = _parse_vector(chunk.get("embedding"))
+                scored.append(
+                    {
+                        "chunk_id": chunk.get("chunk_id"),
+                        "source": chunk.get("source", ""),
+                        "title": chunk.get("title", ""),
+                        "category": chunk.get("category", ""),
+                        "content": chunk.get("content", ""),
+                        "similarity": _cosine_similarity(query, vector),
+                    }
+                )
+            scored.sort(key=lambda item: float(item["similarity"]), reverse=True)
+            return scored[:limit]
         if function != "save_document_extraction":
             raise _DatabaseError(f"Unknown RPC function: {function}")
         family_id = params.get("p_family_id")
@@ -242,6 +320,17 @@ class FakeSupabaseGateway:
         for row in medicine_rows:
             if not row.get("name"):
                 raise _DatabaseError("medications_name_length")
+        # Re-extracting the same document replaces its earlier extracted rows.
+        for table in ("lab_results", "medications"):
+            self.tables[table] = [
+                row
+                for row in self.tables.get(table, [])
+                if not (
+                    row.get("document_id") == document_id
+                    and row.get("family_id") == family_id
+                    and row.get("member_id") == member_id
+                )
+            ]
         for row in lab_rows:
             self.add(
                 "lab_results",

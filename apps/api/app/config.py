@@ -28,6 +28,7 @@ class Settings(BaseSettings):
     # Supabase (free tier)
     supabase_url: str = ""
     supabase_anon_key: str = ""
+    supabase_service_role_key: str = ""
     supabase_jwt_secret: str = ""
     supabase_jwt_audience: str = "authenticated"
     supabase_timeout_seconds: float = 20.0
@@ -58,6 +59,15 @@ class Settings(BaseSettings):
     llm_timeout_seconds: float = 30.0
     llm_max_repairs: int = 2
 
+    # Knowledge base / RAG (local e5 embeddings, 384 dimensions)
+    kb_embedding_model: str = "intfloat/multilingual-e5-small"
+    embedding_dimensions: int = 384
+    embedding_device: str = "cpu"
+    rag_top_k: int = 5
+    rag_similarity_threshold: float = 0.75
+    kb_chunk_tokens: int = 500
+    kb_chunk_overlap_tokens: int = 50
+
     @property
     def cors_origin_list(self) -> list[str]:
         return [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]
@@ -75,6 +85,10 @@ class Settings(BaseSettings):
         return not (
             _is_placeholder(self.supabase_url) or _is_placeholder(self.supabase_anon_key)
         ) and self.supabase_url.startswith(("http://", "https://"))
+
+    @property
+    def supabase_service_configured(self) -> bool:
+        return self.supabase_configured and not _is_placeholder(self.supabase_service_role_key)
 
     @property
     def jwt_configured(self) -> bool:

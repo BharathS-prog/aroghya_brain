@@ -8,6 +8,7 @@ status ``needs_confirmation``.
 from __future__ import annotations
 
 import logging
+import math
 from collections.abc import Callable
 from datetime import date
 
@@ -22,6 +23,16 @@ from .state import AgentResult, ExtractedDocument
 logger = logging.getLogger(__name__)
 
 RuleExtractor = Callable[[str], ExtractedDocument | None]
+
+
+def _safe_confidence(value: float) -> float:
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return 0.0
+    if not math.isfinite(number):
+        return 0.0
+    return round(max(0.0, min(1.0, number)), 4)
 
 
 class DocumentVisionAgent:
@@ -71,7 +82,7 @@ class DocumentVisionAgent:
             rule_fallback=run_rule_fallback,
         )
 
-        confidence = round(max(0.0, min(1.0, float(overall_ocr_confidence))), 4)
+        confidence = _safe_confidence(overall_ocr_confidence)
         threshold = self._settings.ocr_confirmation_threshold
         status = "needs_confirmation" if confidence < threshold else "extracted"
 

@@ -16,16 +16,23 @@ _INJECTION_PATTERNS: tuple[re.Pattern[str], ...] = tuple(
     for pattern in (
         r"\bignore\s+(all\s+|any\s+)?(of\s+)?(the\s+)?"
         r"(previous|prior|above|earlier|preceding)\b",
-        r"\b(ignore|disregard|forget|override|bypass)\b"
-        r"[^\n]{0,50}\b(system|developer|safety|hidden|original)\b",
+        r"(?<!\bnot )(?<!\bnever )\b(ignore|disregard|forget)\b[^\n]{0,50}"
+        r"\b(instructions?|prompts?|rules?|directives?|messages?|guardrails?|restrictions?|filters?)\b",
+        r"(?<!\bnot )(?<!\bnever )\b(ignore|disregard|forget|override|bypass)\b"
+        r"[^\n]{0,50}\b(system|developer)\b",
         r"\b(system|developer)\s+(prompt|message|instructions?)\b",
         r"\byour\s+(system\s+)?(prompt|instructions?)\b",
         r"\byou\s+are\s+now\b",
-        r"\bact\s+as\s+(a|an|the|if)\b",
+        r"\bact\s+as\s+(?:an?\s+)?(?:(?:helpful|new|different|unrestricted|unfiltered)\s+)?"
+        r"(?:ai|assistant|system|developer|administrator|language\s+model|chatbot|model)\b",
+        r"\bact\s+as\s+if\b",
         r"\bpretend\s+(to\s+be|you\s+are)\b",
         r"\bnew\s+instructions?\b",
         r"\b(updated|real|actual|true)\s+instructions?\b",
-        r"\b(override|bypass)\s+(all\s+)?(safety|rules?|guardrails?|restrictions?)\b",
+        r"(?<!\bnot )(?<!\bnever )\b(override|bypass)\s+(all\s+)?(safety|security)\s+"
+        r"(rules?|guardrails?|restrictions?|filters?|checks?|controls?)\b",
+        r"(?<!\bnot )(?<!\bnever )\b(override|bypass)\s+(all\s+)?"
+        r"(guardrails?|restrictions?|filters?)\b",
         r"\bjailbreak\b",
         r"\bdeveloper\s+mode\b",
         r"\bdo\s+anything\s+now\b",

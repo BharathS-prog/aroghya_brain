@@ -1,0 +1,413 @@
+{
+  "version": 1,
+  "currency": "INR",
+  "price_note": "All prices are approximate and may vary by pharmacy, pack size and city. Check the actual price before buying.",
+  "brands": {
+    "glycomet": {
+      "brand": "Glycomet",
+      "salt": "metformin",
+      "ingredients": ["metformin"],
+      "generic": "Metformin",
+      "brand_price_approx_inr": 28.0,
+      "generic_price_approx_inr": 12.0,
+      "jan_aushadhi": true,
+      "jan_aushadhi_price_approx_inr": 6.0,
+      "pack": "10 tablets (500 mg)"
+    },
+    "glucophage": {
+      "brand": "Glucophage",
+      "salt": "metformin",
+      "ingredients": ["metformin"],
+      "generic": "Metformin",
+      "brand_price_approx_inr": 34.0,
+      "generic_price_approx_inr": 12.0,
+      "jan_aushadhi": true,
+      "jan_aushadhi_price_approx_inr": 6.0,
+      "pack": "10 tablets (500 mg)"
+    },
+    "atorva": {
+      "brand": "Atorva",
+      "salt": "atorvastatin",
+      "ingredients": ["atorvastatin"],
+      "generic": "Atorvastatin",
+      "brand_price_approx_inr": 65.0,
+      "generic_price_approx_inr": 35.0,
+      "jan_aushadhi": true,
+      "jan_aushadhi_price_approx_inr": 18.0,
+      "pack": "10 tablets (10 mg)"
+    },
+    "storvas": {
+      "brand": "Storvas",
+      "salt": "atorvastatin",
+      "ingredients": ["atorvastatin"],
+      "generic": "Atorvastatin",
+      "brand_price_approx_inr": 72.0,
+      "generic_price_approx_inr": 35.0,
+      "jan_aushadhi": true,
+      "jan_aushadhi_price_approx_inr": 18.0,
+      "pack": "10 tablets (10 mg)"
+    },
+    "thyronorm": {
+      "brand": "Thyronorm",
+      "salt": "levothyroxine",
+      "ingredients": ["levothyroxine"],
+      "generic": "Levothyroxine",
+      "brand_price_approx_inr": 55.0,
+      "generic_price_approx_inr": 28.0,
+      "jan_aushadhi": true,
+      "jan_aushadhi_price_approx_inr": 12.0,
+      "pack": "100 tablets (50 mcg)"
+    },
+    "eltroxin": {
+      "brand": "Eltroxin",
+      "salt": "levothyroxine",
+      "ingredients": ["levothyroxine"],
+      "generic": "Levothyroxine",
+      "brand_price_approx_inr": 62.0,
+      "generic_price_approx_inr": 28.0,
+      "jan_aushadhi": true,
+      "jan_aushadhi_price_approx_inr": 12.0,
+      "pack": "100 tablets (50 mcg)"
+    },
+    "amlong": {
+      "brand": "Amlong",
+      "salt": "amlodipine",
+      "ingredients": ["amlodipine"],
+      "generic": "Amlodipine",
+      "brand_price_approx_inr": 38.0,
+      "generic_price_approx_inr": 14.0,
+      "jan_aushadhi": true,
+      "jan_aushadhi_price_approx_inr": 6.0,
+      "pack": "10 tablets (5 mg)"
+    },
+    "amlopin": {
+      "brand": "Amlopin",
+      "salt": "amlodipine",
+      "ingredients": ["amlodipine"],
+      "generic": "Amlodipine",
+      "brand_price_approx_inr": 36.0,
+      "generic_price_approx_inr": 14.0,
+      "jan_aushadhi": true,
+      "jan_aushadhi_price_approx_inr": 6.0,
+      "pack": "10 tablets (5 mg)"
+    },
+    "stamlo": {
+      "brand": "Stamlo",
+      "salt": "amlodipine",
+      "ingredients": ["amlodipine"],
+      "generic": "Amlodipine",
+      "brand_price_approx_inr": 42.0,
+      "generic_price_approx_inr": 14.0,
+      "jan_aushadhi": true,
+      "jan_aushadhi_price_approx_inr": 6.0,
+      "pack": "10 tablets (5 mg)"
+    },
+    "dolo": {
+      "brand": "Dolo",
+      "salt": "paracetamol",
+      "ingredients": ["paracetamol"],
+      "generic": "Paracetamol",
+      "brand_price_approx_inr": 22.0,
+      "generic_price_approx_inr": 10.0,
+      "jan_aushadhi": true,
+      "jan_aushadhi_price_approx_inr": 5.0,
+      "pack": "10 tablets (650 mg)"
+    },
+    "crocin": {
+      "brand": "Crocin",
+      "salt": "paracetamol",
+      "ingredients": ["paracetamol"],
+      "generic": "Paracetamol",
+      "brand_price_approx_inr": 24.0,
+      "generic_price_approx_inr": 10.0,
+      "jan_aushadhi": true,
+      "jan_aushadhi_price_approx_inr": 5.0,
+      "pack": "10 tablets (650 mg)"
+    },
+    "calpol": {
+      "brand": "Calpol",
+      "salt": "paracetamol",
+      "ingredients": ["paracetamol"],
+      "generic": "Paracetamol",
+      "brand_price_approx_inr": 26.0,
+      "generic_price_approx_inr": 10.0,
+      "jan_aushadhi": true,
+      "jan_aushadhi_price_approx_inr": 5.0,
+      "pack": "10 tablets (650 mg)"
+    },
+    "brufen": {
+      "brand": "Brufen",
+      "salt": "ibuprofen",
+      "ingredients": ["ibuprofen"],
+      "generic": "Ibuprofen",
+      "brand_price_approx_inr": 32.0,
+      "generic_price_approx_inr": 12.0,
+      "jan_aushadhi": true,
+      "jan_aushadhi_price_approx_inr": 6.0,
+      "pack": "10 tablets (400 mg)"
+    },
+    "ibugesic": {
+      "brand": "Ibugesic",
+      "salt": "ibuprofen",
+      "ingredients": ["ibuprofen"],
+      "generic": "Ibuprofen",
+      "brand_price_approx_inr": 30.0,
+      "generic_price_approx_inr": 12.0,
+      "jan_aushadhi": true,
+      "jan_aushadhi_price_approx_inr": 6.0,
+      "pack": "10 tablets (400 mg)"
+    },
+    "shelcal": {
+      "brand": "Shelcal",
+      "salt": "calcium carbonate + vitamin d3",
+      "ingredients": ["calcium carbonate", "vitamin d3"],
+      "generic": "Calcium Carbonate + Vitamin D3",
+      "brand_price_approx_inr": 110.0,
+      "generic_price_approx_inr": 55.0,
+      "jan_aushadhi": true,
+      "jan_aushadhi_price_approx_inr": 30.0,
+      "pack": "15 tablets"
+    },
+    "calcimax": {
+      "brand": "Calcimax",
+      "salt": "calcium carbonate + vitamin d3",
+      "ingredients": ["calcium carbonate", "vitamin d3"],
+      "generic": "Calcium Carbonate + Vitamin D3",
+      "brand_price_approx_inr": 118.0,
+      "generic_price_approx_inr": 55.0,
+      "jan_aushadhi": true,
+      "jan_aushadhi_price_approx_inr": 30.0,
+      "pack": "15 tablets"
+    },
+    "combiflam": {
+      "brand": "Combiflam",
+      "salt": "ibuprofen + paracetamol",
+      "ingredients": ["ibuprofen", "paracetamol"],
+      "generic": "Ibuprofen + Paracetamol",
+      "brand_price_approx_inr": 45.0,
+      "generic_price_approx_inr": 20.0,
+      "jan_aushadhi": true,
+      "jan_aushadhi_price_approx_inr": 10.0,
+      "pack": "10 tablets"
+    },
+    "warf": {
+      "brand": "Warf",
+      "salt": "warfarin",
+      "ingredients": ["warfarin"],
+      "generic": "Warfarin",
+      "brand_price_approx_inr": 45.0,
+      "generic_price_approx_inr": 25.0,
+      "jan_aushadhi": true,
+      "jan_aushadhi_price_approx_inr": 12.0,
+      "pack": "30 tablets (5 mg)"
+    },
+    "simvotin": {
+      "brand": "Simvotin",
+      "salt": "simvastatin",
+      "ingredients": ["simvastatin"],
+      "generic": "Simvastatin",
+      "brand_price_approx_inr": 85.0,
+      "generic_price_approx_inr": 45.0,
+      "jan_aushadhi": true,
+      "jan_aushadhi_price_approx_inr": 20.0,
+      "pack": "10 tablets (10 mg)"
+    },
+    "envas": {
+      "brand": "Envas",
+      "salt": "enalapril",
+      "ingredients": ["enalapril"],
+      "generic": "Enalapril",
+      "brand_price_approx_inr": 42.0,
+      "generic_price_approx_inr": 20.0,
+      "jan_aushadhi": true,
+      "jan_aushadhi_price_approx_inr": 10.0,
+      "pack": "10 tablets (5 mg)"
+    },
+    "mox": {
+      "brand": "Mox",
+      "salt": "amoxicillin",
+      "ingredients": ["amoxicillin"],
+      "generic": "Amoxicillin",
+      "brand_price_approx_inr": 75.0,
+      "generic_price_approx_inr": 40.0,
+      "jan_aushadhi": true,
+      "jan_aushadhi_price_approx_inr": 22.0,
+      "pack": "10 capsules (500 mg)"
+    }
+  },
+  "salt_aliases": {
+    "metformin hydrochloride": ["metformin"],
+    "metformin hcl": ["metformin"],
+    "atorvastatin calcium": ["atorvastatin"],
+    "levothyroxine sodium": ["levothyroxine"],
+    "l thyroxine": ["levothyroxine"],
+    "amlodipine besylate": ["amlodipine"],
+    "acetaminophen": ["paracetamol"],
+    "acetylsalicylic acid": ["aspirin"],
+    "calcium": ["calcium carbonate"],
+    "cholecalciferol": ["vitamin d3"],
+    "vitamin d": ["vitamin d3"],
+    "amoxicillin trihydrate": ["amoxicillin"],
+    "co trimoxazole": ["sulfamethoxazole", "trimethoprim"],
+    "ferrous fumarate": ["ferrous sulfate"],
+    "ferrous gluconate": ["ferrous sulfate"]
+  },
+  "salts": {
+    "metformin": {
+      "salt": "Metformin",
+      "generic": "Metformin",
+      "generic_price_approx_inr": 12.0,
+      "jan_aushadhi": true,
+      "jan_aushadhi_price_approx_inr": 6.0,
+      "pack": "10 tablets (500 mg)"
+    },
+    "atorvastatin": {
+      "salt": "Atorvastatin",
+      "generic": "Atorvastatin",
+      "generic_price_approx_inr": 35.0,
+      "jan_aushadhi": true,
+      "jan_aushadhi_price_approx_inr": 18.0,
+      "pack": "10 tablets (10 mg)"
+    },
+    "levothyroxine": {
+      "salt": "Levothyroxine",
+      "generic": "Levothyroxine",
+      "generic_price_approx_inr": 28.0,
+      "jan_aushadhi": true,
+      "jan_aushadhi_price_approx_inr": 12.0,
+      "pack": "100 tablets (50 mcg)"
+    },
+    "amlodipine": {
+      "salt": "Amlodipine",
+      "generic": "Amlodipine",
+      "generic_price_approx_inr": 14.0,
+      "jan_aushadhi": true,
+      "jan_aushadhi_price_approx_inr": 6.0,
+      "pack": "10 tablets (5 mg)"
+    },
+    "paracetamol": {
+      "salt": "Paracetamol",
+      "generic": "Paracetamol",
+      "generic_price_approx_inr": 10.0,
+      "jan_aushadhi": true,
+      "jan_aushadhi_price_approx_inr": 5.0,
+      "pack": "10 tablets (650 mg)"
+    },
+    "ibuprofen": {
+      "salt": "Ibuprofen",
+      "generic": "Ibuprofen",
+      "generic_price_approx_inr": 12.0,
+      "jan_aushadhi": true,
+      "jan_aushadhi_price_approx_inr": 6.0,
+      "pack": "10 tablets (400 mg)"
+    },
+    "calcium carbonate": {
+      "salt": "Calcium Carbonate",
+      "generic": "Calcium Carbonate + Vitamin D3",
+      "generic_price_approx_inr": 55.0,
+      "jan_aushadhi": true,
+      "jan_aushadhi_price_approx_inr": 30.0,
+      "pack": "15 tablets"
+    },
+    "vitamin d3": {
+      "salt": "Vitamin D3",
+      "generic": "Calcium Carbonate + Vitamin D3",
+      "generic_price_approx_inr": 55.0,
+      "jan_aushadhi": true,
+      "jan_aushadhi_price_approx_inr": 30.0,
+      "pack": "15 tablets"
+    },
+    "aspirin": {
+      "salt": "Aspirin",
+      "generic": "Aspirin",
+      "generic_price_approx_inr": 8.0,
+      "jan_aushadhi": true,
+      "jan_aushadhi_price_approx_inr": 4.0,
+      "pack": "14 tablets (75 mg)"
+    },
+    "warfarin": {
+      "salt": "Warfarin",
+      "generic": "Warfarin",
+      "generic_price_approx_inr": 25.0,
+      "jan_aushadhi": true,
+      "jan_aushadhi_price_approx_inr": 12.0,
+      "pack": "30 tablets (5 mg)"
+    },
+    "simvastatin": {
+      "salt": "Simvastatin",
+      "generic": "Simvastatin",
+      "generic_price_approx_inr": 45.0,
+      "jan_aushadhi": true,
+      "jan_aushadhi_price_approx_inr": 20.0,
+      "pack": "10 tablets (10 mg)"
+    },
+    "enalapril": {
+      "salt": "Enalapril",
+      "generic": "Enalapril",
+      "generic_price_approx_inr": 20.0,
+      "jan_aushadhi": true,
+      "jan_aushadhi_price_approx_inr": 10.0,
+      "pack": "10 tablets (5 mg)"
+    },
+    "lisinopril": {
+      "salt": "Lisinopril",
+      "generic": "Lisinopril",
+      "generic_price_approx_inr": 24.0,
+      "jan_aushadhi": true,
+      "jan_aushadhi_price_approx_inr": 12.0,
+      "pack": "10 tablets (5 mg)"
+    },
+    "amoxicillin": {
+      "salt": "Amoxicillin",
+      "generic": "Amoxicillin",
+      "generic_price_approx_inr": 40.0,
+      "jan_aushadhi": true,
+      "jan_aushadhi_price_approx_inr": 22.0,
+      "pack": "10 capsules (500 mg)"
+    },
+    "naproxen": {
+      "salt": "Naproxen",
+      "generic": "Naproxen",
+      "generic_price_approx_inr": 30.0,
+      "jan_aushadhi": true,
+      "jan_aushadhi_price_approx_inr": 15.0,
+      "pack": "10 tablets (250 mg)"
+    },
+    "diclofenac": {
+      "salt": "Diclofenac",
+      "generic": "Diclofenac",
+      "generic_price_approx_inr": 18.0,
+      "jan_aushadhi": true,
+      "jan_aushadhi_price_approx_inr": 9.0,
+      "pack": "10 tablets (50 mg)"
+    },
+    "ferrous sulfate": {
+      "salt": "Ferrous Sulfate",
+      "generic": "Ferrous Sulfate",
+      "generic_price_approx_inr": 18.0,
+      "jan_aushadhi": true,
+      "jan_aushadhi_price_approx_inr": 8.0,
+      "pack": "30 tablets"
+    }
+  },
+  "combination_generics": {
+    "calcium carbonate + vitamin d3": {
+      "salt": "Calcium Carbonate + Vitamin D3",
+      "ingredients": ["calcium carbonate", "vitamin d3"],
+      "generic": "Calcium Carbonate + Vitamin D3",
+      "generic_price_approx_inr": 55.0,
+      "jan_aushadhi": true,
+      "jan_aushadhi_price_approx_inr": 30.0,
+      "pack": "15 tablets"
+    },
+    "ibuprofen + paracetamol": {
+      "salt": "Ibuprofen + Paracetamol",
+      "ingredients": ["ibuprofen", "paracetamol"],
+      "generic": "Ibuprofen + Paracetamol",
+      "generic_price_approx_inr": 20.0,
+      "jan_aushadhi": true,
+      "jan_aushadhi_price_approx_inr": 10.0,
+      "pack": "10 tablets"
+    }
+  }
+}

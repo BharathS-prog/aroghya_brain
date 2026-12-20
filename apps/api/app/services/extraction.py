@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from datetime import date
 from typing import Any
 
@@ -41,6 +42,8 @@ def _safe_confidence(value: Any) -> float:
     try:
         number = float(value)
     except (TypeError, ValueError):
+        return 0.0
+    if not math.isfinite(number):
         return 0.0
     return round(max(0.0, min(1.0, number)), 4)
 
