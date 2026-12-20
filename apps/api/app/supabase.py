@@ -25,26 +25,38 @@ def _pg_value(value: Any) -> str:
     if isinstance(value, bool):
         return "true" if value else "false"
     text = str(value)
-    if any(char in text for char in ',()" '):
+    if any(char in text for char in ',()" \\'):
         escaped = text.replace("\\", "\\\\").replace('"', '\\"')
         return f'"{escaped}"'
     return text
 
 
-def build_gateway(settings: Settings, token: str) -> SupabaseGateway:
+def build_gateway(
+    settings: Settings,
+    token: str,
+    *,
+    transport: httpx.AsyncBaseTransport | None = None,
+) -> SupabaseGateway:
     if not settings.supabase_configured:
         raise SupabaseNotConfiguredError()
-    return SupabaseGateway(settings, token)
+    return SupabaseGateway(settings, token, transport=transport)
 
 
 class SupabaseGateway:
     """Async PostgREST and Storage client for one user token."""
 
-    def __init__(self, settings: Settings, token: str) -> None:
+    def __init__(
+        self,
+        settings: Settings,
+        token: str,
+        *,
+        transport: httpx.AsyncBaseTransport | None = None,
+    ) -> None:
         self._base_url = settings.supabase_url.rstrip("/")
         self._apikey = settings.supabase_anon_key
         self._token = token
         self._timeout = settings.supabase_timeout_seconds
+        self._transport = transport
 
     # -- low level ---------------------------------------------------------
     def _headers(self, extra: dict[str, str] | None = None) -> dict[str, str]:
@@ -69,7 +81,11 @@ class SupabaseGateway:
         error_cls: type[Exception] = DatabaseError,
     ) -> httpx.Response:
         try:
-            async with httpx.AsyncClient(base_url=self._base_url, timeout=self._timeout) as client:
+            async with httpx.AsyncClient(
+                base_url=self._base_url,
+                timeout=self._timeout,
+                transport=self._transport,
+            ) as client:
                 response = await client.request(
                     method,
                     path,
@@ -100,13 +116,16 @@ class SupabaseGateway:
         return response
 
     @staticmethod
-    def _json(response: httpx.Response) -> Any:
+    def _json(
+        response: httpx.Response,
+        error_cls: type[DatabaseError] | type[StorageError] = DatabaseError,
+    ) -> Any:
         if not response.content:
             return None
         try:
             return response.json()
         except ValueError as exc:
-            raise DatabaseError("Supabase returned a response that is not JSON.") from exc
+            raise error_cls("Supabase returned a response that is not JSON.") from exc
 
     @staticmethod
     def _filter_params(
@@ -234,7 +253,7 @@ class SupabaseGateway:
             extra_headers={"Content-Type": "application/json"},
             error_cls=StorageError,
         )
-        data = self._json(response)
+        data = self._json(response, StorageError)
         signed = None
         if isinstance(data, dict):
             signed = data.get("signedURL") or data.get("signedUrl") or data.get("signed_url")

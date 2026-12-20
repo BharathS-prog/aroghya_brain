@@ -61,15 +61,16 @@ tested. The earlier AI engine core is kept below and still passes its own
 ### Completed tasks
 
 - [x] `apps/api/pyproject.toml`: FastAPI, uvicorn, Pydantic v2,
-      pydantic-settings, supabase, PyJWT, pytesseract, pdfplumber, pdf2image,
+      pydantic-settings, PyJWT, pytesseract, pdfplumber, pdf2image,
       Pillow, python-multipart, slowapi, httpx, plus ruff, black and pytest for
-      development. Ruff and black settings are in the same file.
+      development. Ruff and black settings are in the same file. The supabase
+      SDK was removed because the API calls Supabase over plain `httpx`.
 - [x] `apps/api/Dockerfile`: Python 3.12 image with Tesseract English + Tamil
       packs, poppler-utils, non-root user, port 8001.
 - [x] `apps/api/app/config.py`: pydantic-settings reading `.env`; no secret has
       a real default; placeholder values mean "not configured".
 - [x] `apps/api/app/errors.py`: `AppError` and subclasses (`ValidationAppError`,
-      `OCRError`, `LLMError`, `AgentError`, `StorageError`, `AuthError`, plus
+      `OCRError`, `StorageError`, `AuthError`, plus
       `ForbiddenError`, `NotFoundError`, `DuplicateDocumentError`,
       `FileTooLargeError`, `UnsupportedFileError`, `DatabaseError`,
       `SupabaseNotConfiguredError`) and global handlers for FastAPI validation,
@@ -83,7 +84,8 @@ tested. The earlier AI engine core is kept below and still passes its own
       role lookup and write/owner guards.
 - [x] `apps/api/app/supabase.py`: async PostgREST and Storage client that sends
       the signed-in user's JWT on every call so RLS applies. No service role key
-      is used by request handlers.
+      is used by request handlers. It accepts an optional `httpx` transport so
+      tests can exercise the real client over `httpx.MockTransport`.
 - [x] `apps/api/app/routers/families.py`: list, create, read, update and delete
       families. Update and delete are owner-only.
 - [x] `apps/api/app/routers/members.py`: member list, create, read, update and
@@ -120,7 +122,10 @@ tested. The earlier AI engine core is kept below and still passes its own
       bucket, OCR settings and an `api` service on port 8001.
 - [x] Tests: `tests/conftest.py` (mocked Supabase gateway and signed JWT
       fixtures), `test_errors.py`, `test_upload.py`, `test_ocr.py`,
-      `test_families.py`.
+      `test_families.py`, `test_supabase_gateway.py` (real gateway over
+      `httpx.MockTransport`: PostgREST filters, insert/update/delete, Storage
+      upload/delete, signed URL parsing, 401/403/409 and network errors, plus
+      upload/signed-url/duplicate flows through the API routes).
 
 ### Error envelope
 
@@ -157,7 +162,8 @@ log. Common codes: `VALIDATION_ERROR` (422), `AUTH_ERROR` (401), `FORBIDDEN`
 |-------|--------|
 | `ruff check .` in `apps/api` | Pass |
 | `black --check .` in `apps/api` | Pass |
-| `pytest -q` in `apps/api` | Pass: 42 tests |
+| `pytest -q` in `apps/api` | Pass: 67 tests |
+| Real `SupabaseGateway` over `httpx.MockTransport` | Pass: filters, headers, body, Storage paths, signed URL shapes, 401/403/409/500/network mapping, API upload + duplicate + cleanup flows |
 | Digital PDF OCR with the Appa and Amma samples (pdfplumber) | Pass: text present, confidence 1.0 |
 | Image OCR and scanned PDF fallback (mocked Tesseract confidence data) | Pass: text, grouping, `eng+tam`, mean confidence |
 | Sample PDF upload through `POST /api/v1/documents/upload` | Pass: 202, row saved, background OCR stores `ocr_text`, confidence 1.0, status `uploaded`, Storage path correct |
@@ -172,10 +178,30 @@ log. Common codes: `VALIDATION_ERROR` (422), `AUTH_ERROR` (401), `FORBIDDEN`
 | Existing AI engine Phase 2 harness | Pass: 115 checks, 0 fail |
 | `docker compose config -q` | Pass |
 
+API Core cleanup (review before Phase 3):
+
+- Removed the unused `supabase` SDK dependency from `apps/api/pyproject.toml`.
+- Removed the unused `SUPABASE_SERVICE_ROLE_KEY` setting from the API config
+  and the API Compose service (the AI engine still uses it server-side).
+- Removed the unused `LLMError` and `AgentError` classes from the API error
+  module; add them in Phase 3 if the agent routes need them.
+- Kept the user-token gateway, role guards, OCR service and error envelope as
+  they are needed by the supplied Phase 2 spec.
+
+Bugs found and fixed in the API Core (gateway tests):
+
+1. `_pg_value` only quoted filter values that had a comma, bracket, quote or
+   space. A value with a backslash was sent unquoted and unescaped. Backslashes
+   now trigger quoting and escaping.
+2. A non-JSON Storage response (for example an HTML error page with status 200)
+   raised `DatabaseError` instead of `StorageError`. `_json` now takes the
+   error class of the caller, and signed URL parsing uses `StorageError`.
+
 Not checked here:
 
 - Live Supabase JWT verification, PostgREST calls and Storage upload/signed URL
-  calls (tests use a mocked gateway and locally signed JWTs).
+  calls (tests use a mocked gateway or `httpx.MockTransport` and locally signed
+  JWTs).
 - Execution of migration 003 on PostgreSQL/Supabase; only `pglast` parsing was
   available (no PostgreSQL or Docker daemon in this VM).
 - Real Tesseract OCR of a scanned PDF or image (no Tesseract binary in this

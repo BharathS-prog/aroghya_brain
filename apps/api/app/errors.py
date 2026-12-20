@@ -106,18 +106,6 @@ class OCRError(AppError):
     default_message = "Could not read text from the document."
 
 
-class LLMError(AppError):
-    status_code = 502
-    code = "LLM_ERROR"
-    default_message = "The language model service failed."
-
-
-class AgentError(AppError):
-    status_code = 500
-    code = "AGENT_ERROR"
-    default_message = "The agent could not complete the request."
-
-
 class StorageError(AppError):
     status_code = 502
     code = "STORAGE_ERROR"

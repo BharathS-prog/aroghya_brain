@@ -229,6 +229,11 @@ class FakeSupabaseGateway:
         self.deleted_objects.append((bucket, path))
 
 
+@pytest.fixture
+def anyio_backend() -> str:
+    return "asyncio"
+
+
 @pytest.fixture(autouse=True)
 def _reset_rate_limiter():
     limiter.reset()
