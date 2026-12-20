@@ -26,6 +26,7 @@ class Settings(BaseSettings):
     # Supabase (free tier)
     supabase_url: str = ""
     supabase_service_role_key: str = ""
+    supabase_timeout_seconds: float = 20.0
 
     # LLM fallback chain: Gemini -> Groq -> Ollama
     gemini_api_key: str = ""
@@ -39,6 +40,19 @@ class Settings(BaseSettings):
     # Local embeddings
     embedding_model: str = "all-MiniLM-L6-v2"
     embedding_dimensions: int = 384
+    embedding_device: str = "cpu"
+
+    # OCR (Tesseract language packs, joined with +)
+    ocr_languages: str = "eng+tam"
+
+    # Ingestion limits
+    max_upload_bytes: int = 10_000_000
+    max_text_chars: int = 100_000
+
+    # Memory chunking
+    memory_chunk_chars: int = 900
+    memory_chunk_overlap: int = 120
+    max_memory_chunks_per_document: int = 20
 
     @property
     def cors_origin_list(self) -> list[str]:

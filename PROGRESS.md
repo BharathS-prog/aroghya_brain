@@ -1,18 +1,17 @@
 # Arogya Brain — Progress
 
-Last updated: 2026-12-19
+Last updated: 2026-12-20
 
 ## Important note on the specification source
 
 The original `knowledge.md` Sections 4–13 never reached this workspace. Only
 Sections 1–3.1 were available (vision, free stack, and `ArogyaGraphState`).
-The user approved building Phase 1 from that partial text plus standard best
-practice.
+The user approved building from that partial text plus standard best practice.
 
 **The Section 4 table design and the Section 11 phase plan below are therefore
 design decisions made here, not the original document's content.** If the full
 `knowledge.md` is provided later, compare it with this file and reconcile any
-differences before Phase 2.
+differences.
 
 ---
 
@@ -31,51 +30,127 @@ differences before Phase 2.
 
 ## Phase 1 — Foundation (COMPLETE)
 
-Status: all deliverables built and validated. Phase 2 has not started.
-
-### Completed tasks
-
 - [x] Root Git repository inside `arogya-brain/`.
 - [x] Monorepo folders: `services/ai-engine`, `services/notifier`, `apps/web`,
       `supabase/`, `samples/`.
 - [x] `services/ai-engine`: FastAPI app, Pydantic `ArogyaGraphState`, LangGraph
       supervisor skeleton, LLM fallback chain, `requirements.txt`, `Dockerfile`.
 - [x] `services/notifier`: Express + TypeScript service with `/health`,
-      `/api/v1/channels`, `/api/v1/notify` (Telegram and Gmail SMTP),
-      `package.json`, `package-lock.json`, `Dockerfile`.
-- [x] `apps/web`: React 18 + Vite + TypeScript + Tailwind CSS dashboard shell
-      showing the demo family and live service health, `Dockerfile`.
+      `/api/v1/channels`, `/api/v1/notify` (Telegram and Gmail SMTP).
+- [x] `apps/web`: React 18 + Vite + TypeScript + Tailwind dashboard shell
+      showing the demo family and live service health.
 - [x] `supabase/migrations/001_init.sql`: 11 tables, `pgvector`, helper
       functions, updated_at triggers, strict RLS, grants, `match_memory` RPC.
 - [x] `supabase/seed.sql`: synthetic Tamil Nadu family (Appa, Amma, Paatti,
       Arjun) with documents, results, vitals, medicines, reminders,
       notifications, chat, one agent run and memory rows.
-- [x] `samples/`: 3 synthetic reports (`appa_blood_report.txt`,
-      `amma_thyroid_report.txt`, `paatti_prescription.txt`).
+- [x] `samples/`: 3 synthetic reports.
 - [x] Root `docker-compose.yml`, `.env.example`, `.gitignore`.
 - [x] `PROGRESS.md`.
 
-### Folder layout
+---
+
+## Phase 2 — AI engine core (COMPLETE)
+
+Status: OCR ingestion, local embeddings, Supabase persistence and memory
+write/search are built and validated against mocked Supabase HTTP responses.
+Phase 3 has not started.
+
+### Completed tasks
+
+- [x] `app/ocr.py`: text extraction for plain text, PDF (text layer with
+      `pypdf`, then Tesseract OCR of pages rendered with `pypdfium2`) and
+      images (PNG/JPEG/TIFF/BMP/WEBP) using Tesseract English + Tamil. Optional
+      libraries load lazily; missing Tesseract returns a clear error.
+- [x] `app/lab_parser.py`: deterministic parser for 35 common lab tests
+      (single-line rows and wrapped two-line rows), explicit flags HIGH / LOW /
+      NORMAL, fallback flag from the printed reference range, and report-date
+      detection. No LLM, no invented values.
+- [x] `app/text_utils.py`: text cleanup and overlapping chunking.
+- [x] `app/embeddings.py`: lazy local `all-MiniLM-L6-v2` model, normalised
+      384-dim vectors, dimension check, pgvector literal packing.
+- [x] `app/store.py`: PostgREST client over `httpx` with the service role key
+      (`documents`, `lab_results`, `memory_embeddings`, `agent_runs`,
+      `match_memory` RPC). Placeholder credentials mean "not configured".
+- [x] `app/memory.py`: memory write (one row per chunk with embedding) and
+      vector search through `match_memory`.
+- [x] `app/ingest.py`: full ingestion flow: text or file → OCR → lab parser →
+      English and Tamil summaries → `documents` row (`processing` →
+      `extracted`, or `failed` on a write error) → `lab_results` rows → memory
+      header chunk plus text chunks.
+- [x] `app/main.py`: new endpoints:
+      - `POST /api/v1/documents/ingest` (text or base64 file, max 10 MB)
+      - `POST /api/v1/memory` (write a memory row, HTTP 201)
+      - `POST /api/v1/memory/search` (vector search)
+      - `POST /api/v1/runs` now also saves `agent_runs` and the final plan to
+        memory when Supabase is configured; response adds `persisted` and
+        `memory_chunks_written`
+      - `GET /health` reports `supabase_configured`, embedding model and which
+        optional libraries are present.
+- [x] `supabase/migrations/002_match_memory_service_role.sql`: fixes
+      `match_memory()` for the backend. It is `SECURITY INVOKER` and called
+      `is_family_member()` (which reads `auth.uid()`), so the service role
+      always got zero rows. The function now also allows
+      `current_user in ('service_role', 'postgres')` while keeping the
+      membership check for signed-in users and RLS for every other role.
+- [x] `app/config.py`, `.env.example`, `docker-compose.yml`: new settings
+      (`SUPABASE_TIMEOUT_SECONDS`, `EMBEDDING_DEVICE`, `OCR_LANGUAGES`,
+      `MAX_UPLOAD_BYTES`, `MEMORY_CHUNK_CHARS`, `MEMORY_CHUNK_OVERLAP`,
+      `MAX_MEMORY_CHUNKS_PER_DOCUMENT`).
+- [x] `Dockerfile`: pre-downloads `all-MiniLM-L6-v2` into `HF_HOME` so the
+      container works offline; Tesseract with `eng` + `tam` packs.
+- [x] `requirements.txt`: added `pypdf`, `pypdfium2`; removed the unused
+      `supabase` SDK (the engine uses plain `httpx` REST calls).
+- [x] Version bumped to `0.2.0`.
+
+### Folder layout (AI engine)
 
 ```
-arogya-brain/
-├── .env.example
-├── .gitignore
-├── docker-compose.yml
-├── PROGRESS.md
-├── samples/
-│   ├── appa_blood_report.txt
-│   ├── amma_thyroid_report.txt
-│   └── paatti_prescription.txt
-├── supabase/
-│   ├── migrations/001_init.sql
-│   └── seed.sql
-├── services/
-│   ├── ai-engine/     (app/, requirements.txt, Dockerfile)
-│   └── notifier/      (src/, package.json, tsconfig.json, Dockerfile)
-└── apps/
-    └── web/           (src/, index.html, vite/tailwind config, Dockerfile)
+services/ai-engine/
+├── app/
+│   ├── __init__.py        version 0.2.0
+│   ├── config.py          settings (env vars, no real secret defaults)
+│   ├── state.py           ArogyaGraphState
+│   ├── graph.py           LangGraph supervisor (Phase 1 safety path)
+│   ├── llm.py             Gemini → Groq → Ollama fallback chain
+│   ├── main.py            FastAPI app and endpoints
+│   ├── ocr.py             text / PDF / image extraction
+│   ├── lab_parser.py      deterministic lab value parser
+│   ├── text_utils.py      clean_text, collapse_whitespace, chunk_text
+│   ├── embeddings.py      local sentence-transformers embeddings
+│   ├── store.py           Supabase PostgREST client
+│   ├── memory.py          memory write and vector search
+│   └── ingest.py          document ingestion orchestration
+├── requirements.txt
+└── Dockerfile
+supabase/migrations/
+├── 001_init.sql
+└── 002_match_memory_service_role.sql
 ```
+
+### Behaviour when something is missing
+
+| Situation | Result |
+|-----------|--------|
+| Supabase not configured (empty or placeholder values) | Ingestion still returns extracted labs and summaries with `persisted=false` and warning `supabase_not_configured`. Memory write/search return 503 `supabase_not_configured`. Runs still work with `persisted=false`. |
+| Embedding model or library missing | Ingestion saves the document and labs, skips memory, adds `memory_skipped:embeddings_unavailable`. Memory write/search return 503 `embeddings_unavailable`. Runs are saved and add `memory:embeddings_unavailable` to `degraded_agents`. |
+| Supabase write fails during ingestion | HTTP 502 `supabase_write_failed`; a document row already created is marked `failed`. A memory write failure after saving the document only adds warning `memory_write_failed`. |
+| Supabase fails during a run | The run response is still returned with `persisted=false` and `supabase_persistence` in `degraded_agents`. |
+| Unsupported file, empty text, bad base64, both/neither source | HTTP 422. |
+| Tesseract missing on the host | HTTP 503 `ocr_unavailable` (only for PDFs without a text layer and for images). |
+| File larger than `MAX_UPLOAD_BYTES` | HTTP 413. |
+
+### Safety notes for Phase 2
+
+- Summaries are generated by fixed templates, not by an LLM. They list the
+  extracted values, mark high/low by the report's own flag (or the printed
+  reference range), and always say the result is not a diagnosis. Every
+  ingestion summary carries a "show this to your doctor" line.
+- The lab parser reads only printed values for a known test list. It never
+  guesses a value, and a missing reference range gives flag `unknown`.
+- Memory search returns only rows of the requested `family_id`; the AI engine
+  uses the service role key on the server side only. The key never goes to the
+  browser.
 
 ---
 
@@ -107,14 +182,15 @@ RLS rules:
   point at a member of another family.
 - `authenticated` gets select/insert/update/delete; RLS decides the rows.
 - `service_role` keeps `BYPASSRLS` for backend jobs (notifier, ai-engine).
-- `match_memory()` is `SECURITY INVOKER` and also checks membership.
+- `match_memory()` is `SECURITY INVOKER`, checks membership for signed-in
+  users, and (since migration 002) allows the service role and `postgres`.
 
 ### 2. Phase plan (substitute for Section 11)
 
 | Phase | Scope | Status |
 |-------|-------|--------|
 | 1 | Foundation, monorepo scaffold, Supabase schema with RLS and seed data | Done |
-| 2 | AI engine core: OCR ingestion, local embeddings, Supabase persistence, memory write/search | Not started |
+| 2 | AI engine core: OCR ingestion, local embeddings, Supabase persistence, memory write/search | Done |
 | 3 | Specialist agents (lab, medication, vitals, nutrition, mental health) and causal analysis | Not started |
 | 4 | Debate council, adversarial rounds, mandatory safety critic, confidence scoring | Not started |
 | 5 | Foresight what-if simulator and Digital Twin snapshot API | Not started |
@@ -130,14 +206,28 @@ RLS rules:
   tables, because `LANGUAGE sql` validates its body at creation time.
 - **LLM calls:** plain `httpx` REST calls (no vendor SDKs) to keep the image
   small and the fallback chain easy to test.
+- **Supabase calls:** also plain `httpx` REST calls (PostgREST) with the
+  service role key. No Supabase SDK dependency.
 - **No LLM configured:** the graph still returns a safe, disclaimer-carrying
   plan, marks `health_summary_llm` as degraded, and lowers confidence.
 - **Emergency guard:** deterministic red-flag patterns (chest pain, breathing
   difficulty, stroke signs, self-harm, seizures, heavy bleeding, loss of
   consciousness) bypass the LLM and return a 108/112 emergency message with
   confidence 95. Confidence for normal answers is capped at 85.
-- **Seed embeddings:** `memory_embeddings.embedding` is left `NULL` on purpose;
-  real 384-dim vectors are written at runtime in Phase 2.
+- **Seed embeddings:** `memory_embeddings.embedding` is left `NULL` on purpose
+  in the seed; real 384-dim vectors are written at runtime (Phase 2).
+- **Embedding model:** loaded lazily on the first memory call and cached in
+  process memory. The Docker image pre-downloads it at build time; a local
+  non-Docker run downloads ~90 MB on first use.
+- **Ingestion input:** JSON with either `text` or `file_base64` (data: URL
+  prefix accepted). No multipart dependency is needed.
+- **Tamil summary:** a fixed Tamil template that reports counts and test names
+  high/low plus the doctor-review line. It is not machine translation.
+- **Document status flow:** `processing` on insert, then `extracted` with
+  summaries after labs are saved; `failed` if a write fails mid-way.
+- **Memory chunking:** one header chunk (title, doc type, date, English
+  summary) plus overlapping text chunks (900 chars, 120 overlap), capped at 20
+  chunks per document (`memory_chunks_truncated` warning when cut).
 - **Demo login:** seed creates `demo@arogyabrain.local` with password
   `ChangeMe-Demo1!` only when the Supabase `auth` schema exists. This is a
   synthetic demo credential and must be changed or removed before any real
@@ -151,16 +241,20 @@ RLS rules:
 
 - Supabase provides the `anon`, `authenticated`, `service_role` roles and the
   `auth` schema with `auth.uid()`; `extensions` schema holds `pgvector` and
-  `pgcrypto`.
-- The three sample reports are plain text (matching `samples/*.txt`); PDF/image
-  OCR is Phase 2.
+  `pgcrypto`. PostgREST runs as `service_role` when called with the service
+  role key, so `current_user = 'service_role'` inside `match_memory()`.
+- The three sample reports are plain text (matching `samples/*.txt`). PDF and
+  image OCR paths are implemented but not exercised in this environment (no
+  Tesseract binary here).
 - The demo family members use the nicknames Appa (father), Amma (mother),
   Paatti (grandmother) and Arjun (son).
 - Ports: ai-engine 8000, notifier 4000, web 5173.
 
 ---
 
-## Validation performed (2026-12-19)
+## Validation performed
+
+### Phase 1 (2026-12-19)
 
 | Check | Result |
 |-------|--------|
@@ -173,7 +267,7 @@ RLS rules:
 | `notifier`: `tsc` typecheck + build, runtime `/health`, 503 when channel not configured, 400 on bad body | Pass |
 | `web`: `tsc --noEmit` + `vite build` | Pass |
 
-Bugs found and fixed during validation:
+Bugs found and fixed in Phase 1:
 
 1. Emergency inputs skipped the node that builds the emergency plan. Routing
    now sends emergency cases to `safety_critic`.
@@ -182,24 +276,64 @@ Bugs found and fixed during validation:
 3. `supabase_service_role_key` setting name did not match the env var name in
    `.env.example` and `docker-compose.yml`. Fixed.
 
-Not checked here (no Docker daemon in this environment):
+### Phase 2 (2026-12-20)
 
-- Docker image builds for the three services.
-- Full `pip install -r requirements.txt` (heavy ML packages such as
-  `sentence-transformers`/torch were not installed; the API and graph were
-  tested with the core runtime packages).
+| Check | Result |
+|-------|--------|
+| `pglast` on 001, 002 and seed | Pass: 144 + 3 + 14 statements |
+| Lab parser on `samples/appa_blood_report.txt` | Pass: all 12 values with unit, range and flag match the seed data |
+| Lab parser on `samples/amma_thyroid_report.txt` | Pass: all 5 values match the seed data; two-line TSH row parsed |
+| Lab parser on `samples/paatti_prescription.txt` | Pass: 0 lab values (correct) |
+| Report dates from the 3 samples | Pass: 2026-11-18, 2026-11-20, 2026-11-22 |
+| Flag derivation without a printed flag | Pass: low, unknown, normal |
+| Chunking: size bound and overlap | Pass |
+| Embeddings: fake model path, 384-dim check, pgvector literal, dimension mismatch, missing library | Pass |
+| Supabase store over `httpx.MockTransport`: headers, `return=representation`, error mapping, placeholder detection | Pass |
+| API with mocked Supabase + fake embedder (TestClient) | Pass: ingest order and payloads, lab linkage, memory vector literals, base64 file upload, prescription path, memory write/search RPC body, run persistence and memory write, emergency run, validation errors |
+| API without Supabase | Pass: ingest degrades with `persisted=false`, memory endpoints 503, runs still work |
+| API with Supabase failing | Pass: ingest 502, search 502, run degrades with `supabase_persistence` |
+| API with embeddings unavailable | Pass: search/write 503 `embeddings_unavailable`, ingest saves and skips memory |
+| `docker compose config -q` (Docker Compose v5.8.1) | Pass |
+| Run with store OK and embeddings unavailable: response degraded and `agent_runs` row patched | Pass |
+| Total harness checks | 115 pass, 0 fail |
+
+Bugs found and fixed in Phase 2:
+
+1. `Fasting Blood Sugar (FBS)  142 ...`: a short form in brackets between the
+   test name and the value stopped the parser. The parser now skips an
+   optional trailing `(ABC)` alias before the value.
+2. `match_memory()` returned zero rows for the AI engine, because the service
+   role has no `auth.uid()` and the membership check failed. Fixed by
+   migration 002.
+3. On a run, `degraded_agents` gained a memory entry in the response but the
+   saved `agent_runs` row was not updated. The row is now patched after the
+   run when the list changed.
+
+Not checked here (no Docker daemon, no Tesseract binary, no live Supabase, no
+sentence-transformers install in this VM):
+
+- Docker image builds for the three services (including the model
+  pre-download step).
+- Full `pip install -r requirements.txt` (torch / sentence-transformers not
+  installed here; the API was tested with the core packages plus
+  `pypdf`/`pypdfium2`/`pytesseract`/`Pillow`).
+- Real OCR of PDF and image files, and the real embedding model output.
+- Execution of migration 002 on PostgreSQL (only `pglast` parse here; the
+  embedded Postgres harness from Phase 1 was in `/tmp` and the VM was reset).
 - Live calls to Supabase, Gemini, Groq, Ollama, Telegram and Gmail.
 
 Review note: the `code-reviewer` subagent is not available in this
-environment. A manual review of all Phase 1 files was done instead.
+environment. A manual review of the Phase 1 and Phase 2 files was done instead.
 
 ---
 
-## Next steps (waiting for approval before Phase 2)
+## Next steps (waiting for approval before Phase 3)
 
-1. Run `docker compose up --build` on a machine with Docker to confirm the three
-   images build and start.
-2. Apply `supabase/migrations/001_init.sql` and `supabase/seed.sql` to a
-   Supabase project and sign in as the demo user.
-3. Phase 2: OCR ingestion, embedding generation, Supabase persistence in the
-   AI engine, and memory write/search endpoints.
+1. On a machine with Docker: `docker compose up --build`, then apply
+   `supabase/migrations/001_init.sql`, `002_match_memory_service_role.sql` and
+   `supabase/seed.sql` to a Supabase project.
+2. Try the new endpoints with the sample reports:
+   `POST /api/v1/documents/ingest` (text or base64 file), then
+   `POST /api/v1/memory/search`, and `POST /api/v1/runs`.
+3. Phase 3: specialist agents (lab, medication, vitals, nutrition, mental
+   health) and causal analysis.

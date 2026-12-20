@@ -2,7 +2,8 @@ FROM python:3.11-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
-    PIP_NO_CACHE_DIR=1
+    PIP_NO_CACHE_DIR=1 \
+    HF_HOME=/home/arogya/.cache/huggingface
 
 WORKDIR /app
 
@@ -19,10 +20,14 @@ RUN apt-get update \
 COPY requirements.txt ./
 RUN pip install --upgrade pip && pip install -r requirements.txt
 
-COPY app ./app
-
+# Pre-download the local embedding model (~90 MB) so the container works offline.
 RUN useradd --create-home --uid 10001 arogya \
-    && chown -R arogya:arogya /app
+    && mkdir -p "$HF_HOME" \
+    && python -c "from sentence_transformers import SentenceTransformer; SentenceTransformer('all-MiniLM-L6-v2')" \
+    && chown -R arogya:arogya "$HF_HOME"
+
+COPY app ./app
+RUN chown -R arogya:arogya /app
 USER arogya
 
 EXPOSE 8000
