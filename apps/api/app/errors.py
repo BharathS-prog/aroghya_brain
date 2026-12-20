@@ -174,6 +174,12 @@ class SupabaseNotConfiguredError(AppError):
     default_message = "Supabase is not configured on the server."
 
 
+class AgentDegradedError(AppError):
+    status_code = 503
+    code = "AGENT_DEGRADED"
+    default_message = "The extraction agents could not produce a result."
+
+
 def _http_error_code(status_code: int) -> str:
     return {
         400: "BAD_REQUEST",

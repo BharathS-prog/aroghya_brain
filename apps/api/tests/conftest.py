@@ -15,6 +15,8 @@ from fastapi.testclient import TestClient
 from app.config import Settings
 from app.deps import get_supabase
 from app.errors import DatabaseError, StorageError
+from app.llm.base import LLMProviderError, parse_json_output
+from app.llm.router import LLMRouter
 from app.main import create_app
 from app.rate_limit import limiter
 
@@ -86,6 +88,7 @@ class FakeSupabaseGateway:
         self.uploads: list[dict[str, Any]] = []
         self.signed_url_requests: list[tuple[str, str, int]] = []
         self.deleted_objects: list[tuple[str, str]] = []
+        self.rpc_calls: list[tuple[str, dict[str, Any]]] = []
 
     def add(self, table: str, **row: Any) -> dict[str, Any]:
         data = dict(row)
@@ -195,6 +198,86 @@ class FakeSupabaseGateway:
                     ]
         return deleted
 
+    async def rpc(self, function: str, params: dict[str, Any]) -> Any:
+        from app.errors import DatabaseError as _DatabaseError
+
+        self.rpc_calls.append((function, dict(params)))
+        if function != "save_document_extraction":
+            raise _DatabaseError(f"Unknown RPC function: {function}")
+        family_id = params.get("p_family_id")
+        member_id = params.get("p_member_id")
+        document_id = params.get("p_document_id")
+        document = next(
+            (
+                row
+                for row in self.tables.get("documents", [])
+                if row.get("id") == document_id
+                and row.get("family_id") == family_id
+                and row.get("member_id") == member_id
+            ),
+            None,
+        )
+        if document is None:
+            raise _DatabaseError("document_not_found")
+        lab_rows = params.get("p_lab_results") or []
+        medicine_rows = params.get("p_medications") or []
+        allowed_flags = {
+            "low",
+            "normal",
+            "borderline",
+            "high",
+            "critical",
+            "critical_low",
+            "critical_high",
+            "unknown",
+        }
+        # Validate every row before writing any row (one transaction).
+        for row in lab_rows:
+            if row.get("value_numeric") is None and not row.get("value_text"):
+                raise _DatabaseError("lab_results_value_present")
+            if row.get("flag", "unknown") not in allowed_flags:
+                raise _DatabaseError("lab_results_flag_check")
+            if not row.get("test_name"):
+                raise _DatabaseError("lab_results_test_name_length")
+        for row in medicine_rows:
+            if not row.get("name"):
+                raise _DatabaseError("medications_name_length")
+        for row in lab_rows:
+            self.add(
+                "lab_results",
+                family_id=family_id,
+                member_id=member_id,
+                document_id=document_id,
+                test_name=row.get("test_name"),
+                test_code=row.get("test_code"),
+                value_numeric=row.get("value_numeric"),
+                value_text=row.get("value_text"),
+                unit=row.get("unit"),
+                reference_low=row.get("reference_low"),
+                reference_high=row.get("reference_high"),
+                reference_text=row.get("reference_text"),
+                flag=row.get("flag", "unknown"),
+                measured_at=row.get("measured_at"),
+                confirmed_by_user=False,
+            )
+        for row in medicine_rows:
+            self.add(
+                "medications",
+                family_id=family_id,
+                member_id=member_id,
+                document_id=document_id,
+                name=row.get("name"),
+                dosage=row.get("dosage"),
+                frequency=row.get("frequency"),
+                route=row.get("route", "oral"),
+                purpose=row.get("purpose"),
+                prescriber=row.get("prescriber"),
+                start_date=row.get("start_date"),
+                end_date=row.get("end_date"),
+                is_active=row.get("is_active", True),
+            )
+        return {"lab_results": len(lab_rows), "medications": len(medicine_rows)}
+
     async def upload_object(
         self,
         bucket: str,
@@ -227,6 +310,70 @@ class FakeSupabaseGateway:
     async def delete_object(self, bucket: str, path: str) -> None:
         self.storage.pop((bucket, path), None)
         self.deleted_objects.append((bucket, path))
+
+
+class FakeLLMProvider:
+    """Scripted LLM provider for tests. Each response can be a JSON string,
+    dict, Pydantic model, Exception or callable(prompt, schema).
+    """
+
+    def __init__(
+        self,
+        name: str = "gemini",
+        model: str = "fake-model",
+        responses: list[Any] | None = None,
+    ) -> None:
+        self.name = name
+        self.model = model
+        self.responses: list[Any] = list(responses or [])
+        self.calls: list[dict[str, Any]] = []
+
+    async def complete(
+        self,
+        prompt: str,
+        schema: type,
+        temperature: float = 0.1,
+        timeout: float = 30.0,
+    ):
+        self.calls.append(
+            {
+                "prompt": prompt,
+                "schema": schema,
+                "temperature": temperature,
+                "timeout": timeout,
+            }
+        )
+        if not self.responses:
+            raise LLMProviderError("no scripted LLM response", provider=self.name)
+        item = self.responses.pop(0) if len(self.responses) > 1 else self.responses[0]
+        if callable(item) and not isinstance(item, type):
+            item = item(prompt, schema)
+        if isinstance(item, Exception):
+            raise item
+        if isinstance(item, str):
+            return parse_json_output(item, schema, provider=self.name)
+        if isinstance(item, schema):
+            return item
+        if isinstance(item, dict):
+            return schema.model_validate(item)
+        return item
+
+
+async def noop_sleep(seconds: float) -> None:
+    return None
+
+
+def make_router(
+    settings: Settings,
+    *providers: FakeLLMProvider,
+    max_repairs: int | None = None,
+) -> LLMRouter:
+    return LLMRouter(
+        settings,
+        {provider.name: provider for provider in providers},
+        sleep=noop_sleep,
+        max_repairs=max_repairs,
+    )
 
 
 @pytest.fixture

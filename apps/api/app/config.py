@@ -47,6 +47,17 @@ class Settings(BaseSettings):
     ocr_min_text_chars: int = 20
     ocr_confirmation_threshold: float = 0.6
 
+    # LLM fallback chain (free tiers): primary -> groq -> ollama
+    llm_provider: str = "gemini"
+    gemini_api_key: str = ""
+    gemini_model: str = "gemini-2.5-flash"
+    groq_api_key: str = ""
+    groq_model: str = "llama-3.3-70b-versatile"
+    ollama_base_url: str = "http://localhost:11434"
+    ollama_model: str = "llama3.1:8b"
+    llm_timeout_seconds: float = 30.0
+    llm_max_repairs: int = 2
+
     @property
     def cors_origin_list(self) -> list[str]:
         return [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]
@@ -68,6 +79,20 @@ class Settings(BaseSettings):
     @property
     def jwt_configured(self) -> bool:
         return not _is_placeholder(self.supabase_jwt_secret) or self.supabase_configured
+
+    @property
+    def gemini_configured(self) -> bool:
+        return not _is_placeholder(self.gemini_api_key)
+
+    @property
+    def groq_configured(self) -> bool:
+        return not _is_placeholder(self.groq_api_key)
+
+    @property
+    def ollama_configured(self) -> bool:
+        return not _is_placeholder(self.ollama_base_url) and self.ollama_base_url.startswith(
+            ("http://", "https://")
+        )
 
 
 def _is_placeholder(value: str) -> bool:

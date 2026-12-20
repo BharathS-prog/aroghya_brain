@@ -1,0 +1,244 @@
+{
+  "version": 1,
+  "tests": {
+    "hba1c": {
+      "name": "HbA1c",
+      "code": "HBA1C",
+      "unit": "%",
+      "aliases": [
+        "hba1c",
+        "hb a1c",
+        "glycated hemoglobin",
+        "glycated haemoglobin",
+        "glycosylated hemoglobin",
+        "glycosylated haemoglobin"
+      ],
+      "ranges": [
+        {
+          "gender": "any",
+          "age_min": 0,
+          "age_max": 150,
+          "critical_low": 3.0,
+          "borderline_low": 3.5,
+          "normal_low": 4.0,
+          "normal_high": 5.6,
+          "borderline_high": 6.4,
+          "critical_high": 9.0
+        }
+      ]
+    },
+    "fbs": {
+      "name": "Fasting Blood Sugar",
+      "code": "FBS",
+      "unit": "mg/dL",
+      "aliases": [
+        "fbs",
+        "fasting blood sugar",
+        "fasting blood glucose",
+        "fasting plasma glucose",
+        "fasting sugar",
+        "fpg"
+      ],
+      "ranges": [
+        {
+          "gender": "any",
+          "age_min": 0,
+          "age_max": 150,
+          "critical_low": 54.0,
+          "borderline_low": 60.0,
+          "normal_low": 70.0,
+          "normal_high": 99.0,
+          "borderline_high": 125.0,
+          "critical_high": 250.0
+        }
+      ]
+    },
+    "tsh": {
+      "name": "Thyroid Stimulating Hormone (TSH)",
+      "code": "TSH",
+      "unit": "mIU/L",
+      "aliases": [
+        "tsh",
+        "thyroid stimulating hormone",
+        "thyroid stimulating hormone (tsh)"
+      ],
+      "ranges": [
+        {
+          "gender": "any",
+          "age_min": 0,
+          "age_max": 17,
+          "critical_low": 0.1,
+          "borderline_low": 0.4,
+          "normal_low": 0.7,
+          "normal_high": 6.4,
+          "borderline_high": 7.5,
+          "critical_high": 20.0
+        },
+        {
+          "gender": "any",
+          "age_min": 18,
+          "age_max": 59,
+          "critical_low": 0.1,
+          "borderline_low": 0.2,
+          "normal_low": 0.4,
+          "normal_high": 4.5,
+          "borderline_high": 5.0,
+          "critical_high": 20.0
+        },
+        {
+          "gender": "any",
+          "age_min": 60,
+          "age_max": 150,
+          "critical_low": 0.1,
+          "borderline_low": 0.2,
+          "normal_low": 0.4,
+          "normal_high": 5.0,
+          "borderline_high": 6.0,
+          "critical_high": 20.0
+        }
+      ]
+    },
+    "creatinine": {
+      "name": "Serum Creatinine",
+      "code": "CREAT",
+      "unit": "mg/dL",
+      "aliases": [
+        "creatinine",
+        "serum creatinine",
+        "s. creatinine"
+      ],
+      "ranges": [
+        {
+          "gender": "male",
+          "age_min": 18,
+          "age_max": 150,
+          "critical_low": 0.3,
+          "borderline_low": 0.5,
+          "normal_low": 0.7,
+          "normal_high": 1.3,
+          "borderline_high": 1.6,
+          "critical_high": 2.5
+        },
+        {
+          "gender": "female",
+          "age_min": 18,
+          "age_max": 150,
+          "critical_low": 0.3,
+          "borderline_low": 0.4,
+          "normal_low": 0.6,
+          "normal_high": 1.1,
+          "borderline_high": 1.4,
+          "critical_high": 2.0
+        },
+        {
+          "gender": "any",
+          "age_min": 0,
+          "age_max": 17,
+          "critical_low": 0.2,
+          "borderline_low": 0.2,
+          "normal_low": 0.3,
+          "normal_high": 0.7,
+          "borderline_high": 0.9,
+          "critical_high": 1.2
+        }
+      ]
+    },
+    "ldl": {
+      "name": "LDL Cholesterol",
+      "code": "LDL",
+      "unit": "mg/dL",
+      "aliases": [
+        "ldl",
+        "ldl cholesterol",
+        "ldl-c",
+        "ldl c",
+        "low density lipoprotein"
+      ],
+      "ranges": [
+        {
+          "gender": "any",
+          "age_min": 0,
+          "age_max": 150,
+          "critical_low": null,
+          "borderline_low": null,
+          "normal_low": 0.0,
+          "normal_high": 99.9,
+          "borderline_high": 129.9,
+          "critical_high": 190.0
+        }
+      ]
+    },
+    "vitamin_d": {
+      "name": "Vitamin D (25-OH)",
+      "code": "VITD",
+      "unit": "ng/mL",
+      "aliases": [
+        "vitamin d",
+        "vitamin d (25-oh)",
+        "25-oh vitamin d",
+        "25 hydroxy vitamin d",
+        "25-hydroxy vitamin d",
+        "vitd"
+      ],
+      "ranges": [
+        {
+          "gender": "any",
+          "age_min": 0,
+          "age_max": 150,
+          "critical_low": 10.0,
+          "borderline_low": 20.0,
+          "normal_low": 30.0,
+          "normal_high": 100.0,
+          "borderline_high": 100.0,
+          "critical_high": 150.0
+        }
+      ]
+    },
+    "hemoglobin": {
+      "name": "Hemoglobin",
+      "code": "HGB",
+      "unit": "g/dL",
+      "aliases": [
+        "hemoglobin",
+        "haemoglobin",
+        "hb",
+        "hgb"
+      ],
+      "ranges": [
+        {
+          "gender": "male",
+          "age_min": 18,
+          "age_max": 150,
+          "critical_low": 7.0,
+          "borderline_low": 11.5,
+          "normal_low": 13.0,
+          "normal_high": 17.0,
+          "borderline_high": 18.0,
+          "critical_high": 20.0
+        },
+        {
+          "gender": "female",
+          "age_min": 18,
+          "age_max": 150,
+          "critical_low": 7.0,
+          "borderline_low": 10.5,
+          "normal_low": 12.0,
+          "normal_high": 15.5,
+          "borderline_high": 16.5,
+          "critical_high": 20.0
+        },
+        {
+          "gender": "any",
+          "age_min": 0,
+          "age_max": 17,
+          "critical_low": 5.0,
+          "borderline_low": 8.0,
+          "normal_low": 11.0,
+          "normal_high": 14.0,
+          "borderline_high": 15.0,
+          "critical_high": 18.0
+        }
+      ]
+    }
+  }
+}

@@ -20,6 +20,7 @@ from fastapi import (
     status,
 )
 
+from ..agents.state import ExtractionResponse
 from ..config import Settings
 from ..deps import (
     AuthUser,
@@ -34,6 +35,7 @@ from ..errors import (
     NotFoundError,
     ValidationAppError,
 )
+from ..llm.router import LLMRouter
 from ..rate_limit import get_upload_rate_limit, limiter
 from ..schemas import (
     DocType,
@@ -42,6 +44,7 @@ from ..schemas import (
     SignedUrlResponse,
 )
 from ..services.documents import process_document_ocr, resolve_upload_type
+from ..services.extraction import ExtractionService
 from ..services.storage import StorageService
 from ..supabase import SupabaseGateway
 
@@ -203,3 +206,32 @@ async def get_document_signed_url(
     )
     url = await storage.signed_url(source_file_path)
     return SignedUrlResponse(url=url, expires_in=settings.signed_url_ttl_seconds)
+
+
+@router.post("/{document_id}/extract", response_model=ExtractionResponse)
+async def extract_document(
+    request: Request,
+    document_id: UUID,
+    user: CurrentUser,
+    gateway: Gateway,
+) -> ExtractionResponse:
+    """Structure a stored document with Document Vision and classify its values."""
+    settings: Settings = request.app.state.settings
+    rows = await gateway.select("documents", columns="*", eq={"id": str(document_id)}, limit=1)
+    if not rows:
+        raise NotFoundError("Document not found.")
+    document = rows[0]
+    await require_family_role(gateway, user, str(document["family_id"]), write=True)
+
+    members = await gateway.select(
+        "family_members",
+        columns="*",
+        eq={"id": str(document["member_id"]), "family_id": str(document["family_id"])},
+        limit=1,
+    )
+    if not members:
+        raise NotFoundError("Family member not found.")
+
+    router: LLMRouter | None = getattr(request.app.state, "llm_router", None)
+    service = ExtractionService(settings, router or LLMRouter(settings), gateway)
+    return await service.extract_document(document, members[0])

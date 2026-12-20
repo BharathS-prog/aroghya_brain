@@ -625,3 +625,25 @@ def test_api_upload_maps_postgrest_409_on_insert_and_removes_stored_file():
         and request.url.path.startswith("/storage/v1/object/documents/")
     ]
     assert len(delete_requests) == 1
+
+
+async def test_rpc_posts_params_to_postgrest_function():
+    gateway, requests = make_gateway(
+        lambda request: json_response({"lab_results": 2, "medications": 1})
+    )
+
+    result = await gateway.rpc(
+        "save_document_extraction",
+        {"p_family_id": FAMILY_ID, "p_lab_results": [{"test_name": "HbA1c"}]},
+    )
+
+    assert result == {"lab_results": 2, "medications": 1}
+    assert len(requests) == 1
+    request = requests[0]
+    assert request.method == "POST"
+    assert request.url.path == "/rest/v1/rpc/save_document_extraction"
+    assert request.headers["Authorization"] == "Bearer user-access-token"
+    assert json.loads(request.content) == {
+        "p_family_id": FAMILY_ID,
+        "p_lab_results": [{"test_name": "HbA1c"}],
+    }

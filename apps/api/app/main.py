@@ -12,6 +12,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from . import __version__
 from .config import Settings, get_settings
 from .errors import register_exception_handlers
+from .llm.router import LLMRouter
 from .logging import RequestIDMiddleware, configure_logging
 from .rate_limit import limiter, set_upload_rate_limit
 from .routers import documents, families, members
@@ -34,6 +35,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.settings = settings
     app.state.limiter = limiter
     app.state.ocr_service = OCRService(settings)
+    app.state.llm_router = LLMRouter(settings)
     set_upload_rate_limit(settings.upload_rate_limit)
 
     register_exception_handlers(app)
@@ -60,6 +62,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "jwt_configured": settings.jwt_configured,
             "documents_bucket": settings.documents_bucket,
             "ocr_languages": settings.ocr_languages,
+            "llm_provider": settings.llm_provider,
+            "llm_chain": app.state.llm_router.provider_chain,
             "timestamp": datetime.now(UTC).isoformat(),
         }
 

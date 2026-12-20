@@ -1,0 +1,14 @@
+Your previous answer was not valid JSON for the required schema.
+Return ONLY a corrected JSON object. Do not add markdown, comments, or extra text.
+
+Validation error:
+$reason
+
+Invalid previous output:
+$raw_output
+
+Required JSON schema:
+$schema
+
+Original task:
+$original_prompt

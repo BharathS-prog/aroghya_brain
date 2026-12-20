@@ -224,6 +224,18 @@ class SupabaseGateway:
         data = self._json(response)
         return data if isinstance(data, list) else []
 
+    # -- PostgREST RPC -----------------------------------------------------
+    async def rpc(self, function: str, params: dict[str, Any]) -> Any:
+        """Call a Postgres function through PostgREST."""
+        safe_name = quote(function, safe="_-.")
+        response = await self._request(
+            "POST",
+            f"/rest/v1/rpc/{safe_name}",
+            json_body=params,
+            extra_headers={"Content-Type": "application/json"},
+        )
+        return self._json(response)
+
     # -- Storage -----------------------------------------------------------
     async def upload_object(
         self,

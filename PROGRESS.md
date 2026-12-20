@@ -147,7 +147,8 @@ The envelope used by every error path is therefore a design choice:
 log. Common codes: `VALIDATION_ERROR` (422), `AUTH_ERROR` (401), `FORBIDDEN`
 (403), `NOT_FOUND` (404), `DUPLICATE_DOCUMENT` (409), `FILE_TOO_LARGE` (413),
 `UNSUPPORTED_FILE` (415), `RATE_LIMITED` (429), `OCR_ERROR` (500),
-`STORAGE_ERROR` (502), `DATABASE_ERROR` (502), `INTERNAL_ERROR` (500).
+`STORAGE_ERROR` (502), `DATABASE_ERROR` (502), `AGENT_DEGRADED` (503),
+`INTERNAL_ERROR` (500).
 
 ### Role model
 
@@ -208,6 +209,147 @@ Not checked here:
   VM); the pdfplumber digital-PDF path ran for real, and Tesseract calls were
   mocked for image/scanned paths.
 - Docker image build for `apps/api`.
+
+---
+
+## Phase 3 — LLM layer and first agents (COMPLETE, per supplied Phase 3 spec)
+
+Status: the first Phase 3 slice is built in `apps/api`. A stored report (OCR
+text) becomes a structured `ExtractedDocument`, its lab values are classified
+deterministically and saved to `lab_results` with `confirmed_by_user=false`,
+and its medicines are saved to `medications`. The remaining Phase 3 scope
+(medication, vitals, nutrition and mental health agents, causal analysis) has
+not started.
+
+### Completed tasks
+
+- [x] `apps/api/app/llm/base.py`: `LLMProvider` protocol with
+      `async complete(prompt, schema, temperature, timeout) -> BaseModel`,
+      provider errors, `LLMInvalidJSONError`, and strict JSON extraction and
+      Pydantic validation (`parse_json_output`).
+- [x] `apps/api/app/llm/gemini.py`: Gemini free tier with
+      `responseMimeType: application/json` and schema in the prompt.
+- [x] `apps/api/app/llm/groq.py`: Groq free tier with
+      `response_format: {"type": "json_object"}`.
+- [x] `apps/api/app/llm/ollama.py`: local Ollama with JSON-schema `format`.
+- [x] `apps/api/app/llm/router.py`: reads `LLM_PROVIDER` from settings/.env
+      and tries the primary, then Groq, then Ollama (duplicates skipped).
+      Every provider call has a 30 s timeout and transient failures retry with
+      backoff 1 s, 2 s, 4 s. Invalid JSON gets up to 2 repair prompts
+      (`app/agents/prompts/repair.txt`). After all provider attempts the
+      rule-based fallback runs; if it fails or returns nothing, the result is
+      `degraded` and the agent is marked DEGRADED.
+- [x] `apps/api/app/agents/state.py`: `ExtractedDocument`, `LabValue`,
+      `Medicine`, `Finding`, `AgentResult[T]` (status `ok` / `degraded`),
+      `LabExplanations`, `LabExpertOutput`, `SaveResult`, `ExtractionResponse`
+      and `AgentState` with the Section 3.1 fields.
+- [x] `apps/api/app/agents/prompts/`: `document_vision.txt`,
+      `lab_expert.txt`, `repair.txt` and a `string.Template` renderer.
+- [x] `apps/api/app/services/injection_filter.py`: strips instruction-like
+      sentences (for example "ignore all previous instructions", role changes,
+      system prompt requests) from document text and returns the removed
+      pieces. Medical text before the phrase is kept.
+- [x] `apps/api/app/agents/document_vision.py`: filters injection text first,
+      tells the model the OCR text is untrusted data and not instructions,
+      calls the router with `ExtractedDocument` schema, applies the OCR
+      confidence (`< 0.6` -> `needs_confirmation`, otherwise `extracted`), and
+      has a deterministic rule fallback.
+- [x] `apps/api/app/agents/rule_parser.py`: deterministic fallback for printed
+      lab rows (both spaced and single-space PDF text), wrapped two-line rows,
+      patient details, report date and numbered medicine lines. Used only
+      when the LLM chain and repair fail.
+- [x] `apps/api/data/lab_ranges.json`: age and gender ranges for HbA1c, FBS,
+      TSH, creatinine, LDL, vitamin D and Hb (hemoglobin). Boundary rules:
+      HbA1c 5.6 normal, 5.7-6.4 borderline, 6.5+ high, 9.0+ critical.
+- [x] `apps/api/app/agents/lab_expert.py`: deterministic classification
+      (`low`, `normal`, `borderline`, `high`, `critical`, `unknown`) against
+      `lab_ranges.json`; the LLM schema only contains explanation text, so a
+      model answer can never change a classification. Rule-based explanation
+      text is used when the LLM fails. Empty explanation plus DEGRADED when even
+      the rule explanations fail.
+- [x] `apps/api/app/services/extraction_store.py`: saves lab values
+      (`confirmed_by_user=false`) and medicines through one PostgREST RPC call,
+      `save_document_extraction`, so both inserts are in one transaction.
+- [x] `apps/api/app/services/extraction.py`: Document Vision -> age from date
+      of birth/member gender -> Lab Expert -> save -> document status update.
+- [x] `apps/api/app/routers/documents.py`: `POST
+      /api/v1/documents/{document_id}/extract`. Requires write role (viewer
+      gets 403), returns the `ExtractedDocument` and save counts, and marks the
+      document row `extracted` or `needs_confirmation`. Degraded Vision/Lab
+      Expert returns 503 `AGENT_DEGRADED`.
+- [x] `apps/api/app/supabase.py`: `rpc()` PostgREST function call helper.
+- [x] `supabase/migrations/004_phase3_extraction.sql`: adds
+      `lab_results.confirmed_by_user`, allows `borderline` and `critical` in
+      `lab_results.flag`, and creates the transactional
+      `save_document_extraction(uuid, uuid, uuid, jsonb, jsonb)` function
+      (SECURITY INVOKER, execute granted to authenticated and service_role).
+- [x] `.env.example`, `apps/api/app/config.py`, `docker-compose.yml`: added
+      `LLM_PROVIDER`, API LLM provider settings, 30 s timeout and
+      `LLM_MAX_REPAIRS`. `GEMINI_API_KEY`, `GROQ_API_KEY` and
+      `OLLAMA_BASE_URL` were already in `.env.example`; the API now reads them.
+- [x] `apps/api/Dockerfile`: copies `data/` so `lab_ranges.json` is in the
+      image.
+- [x] Tests: `test_llm_router.py`, `test_document_vision.py`,
+      `test_lab_expert.py`, `test_extraction.py`, plus an RPC test in
+      `test_supabase_gateway.py` and the fake gateway RPC handler in
+      `conftest.py`.
+
+### Design decisions for Phase 3
+
+- **Table name:** the Phase 3 text said "medicines"; the existing schema
+  table is `medications`. Extraction writes to `medications` and no duplicate
+  table was added.
+- **One transaction:** Supabase REST has no multi-table transaction, so the
+  save step calls one Postgres function that inserts `lab_results` and
+  `medications` together. A failed row constraint rolls back both inserts.
+- **Classification cannot be changed by the LLM:** the Lab Expert prompt
+  receives pre-classified values and asks only for explanation text. The
+  response schema has only `test_name` and `explanation`.
+- **Unknown age:** ranges use the adult window (age 30) and exact gender first,
+  then shared "any" ranges. A value with no matching range is `unknown`.
+- **LLM failures are visible:** failed provider names are returned in
+  `degraded_agents` and `errors`. A rule-based fallback keeps the result usable
+  without calling it a normal LLM answer.
+- **Extraction status:** `needs_confirmation` when OCR confidence is under
+  `OCR_CONFIRMATION_THRESHOLD` (0.6), otherwise `extracted`.
+
+### Phase 3 validation (2026-12-20)
+
+| Check | Result |
+|-------|--------|
+| `ruff check .` in `apps/api` | Pass |
+| `black --check .` in `apps/api` | Pass |
+| `pytest -q` in `apps/api` | Pass: 115 tests (67 previous + 48 new) |
+| Router: primary fails, Groq answers | Pass: retries 4 times with sleep 1/2/4 s, provider `groq` |
+| Router: Groq also fails, Ollama answers | Pass: sleeps 1/2/4 twice, provider `ollama` |
+| Router: 30 s timeout applied to provider calls | Pass |
+| Router: invalid JSON repaired on first retry | Pass: 1 repair, repaired model returned |
+| Router: invalid JSON after 2 repairs, no rule fallback | Pass: `degraded`, agent marked DEGRADED |
+| Router: rule fallback succeeds / fails | Pass: `rule_fallback` / `degraded` |
+| Provider JSON-mode requests (MockTransport) | Pass: Gemini `responseMimeType`, Groq `json_object`, Ollama schema `format` |
+| Lab Expert HbA1c boundaries | Pass: 5.6 normal, 5.7 borderline, 6.4 borderline, 6.5 high; 2.9 critical, 8.9 high, 9.0 critical |
+| Lab Expert age and gender ranges | Pass: Hb, creatinine, TSH by age; unknown test -> `unknown` |
+| LLM cannot change classification | Pass: schema takes explanation only; 7.8 stays `high` |
+| Injection text in report | Pass: filtered from prompt; rule fallback output identical with/without injection |
+| Low OCR confidence | Pass: `needs_confirmation` at 0.42; `extracted` at 0.6 |
+| End-to-end Appa sample via upload + extract | Pass: `ExtractedDocument`, 5 classified `lab_results` rows (`confirmed_by_user=false`), 1 medicine row, one RPC call |
+| End-to-end rule fallback (LLM down) | Pass: Appa 12 parsed values; HbA1c/FBS/LDL `high`, Hb/creatinine `normal`; rows saved; rule explanations |
+| End-to-end Paatti prescription rule fallback | Pass: 3 medicines saved, 0 lab values |
+| Viewer extract / missing document / no OCR text | Pass: 403 / 404 / 422 |
+| Failed save validation leaves no partial rows | Pass |
+| `pglast` on `004_phase3_extraction.sql` | Pass: 6 statements |
+| `docker compose config -q` | Pass |
+
+Not checked here:
+
+- Live calls to Gemini, Groq and Ollama. Provider request shapes and JSON-mode
+  settings were tested over `httpx.MockTransport`; the chain and repair logic
+  were tested with mocked providers.
+- Execution of migration 004 on PostgreSQL/Supabase; only `pglast` parsing was
+  available in this VM.
+- Docker image build for `apps/api` (no Docker daemon here).
+- Real OCR of scanned images/PDFs (no Tesseract binary here); the digital-PDF
+  path was exercised with the sample PDFs and mocked Tesseract for scans.
 
 ---
 
@@ -352,7 +494,7 @@ RLS rules:
 |-------|-------|--------|
 | 1 | Foundation, monorepo scaffold, Supabase schema with RLS and seed data | Done |
 | 2 | API Core (`apps/api`: JWT auth, error envelope, logging, family/member CRUD, idempotent upload + OCR) and earlier AI engine core (`services/ai-engine`) | Done |
-| 3 | Specialist agents (lab, medication, vitals, nutrition, mental health) and causal analysis | Not started |
+| 3 | Specialist agents (lab, medication, vitals, nutrition, mental health) and causal analysis | In progress: LLM layer, Document Vision, Lab Expert and save step done; remaining agents and causal analysis not started |
 | 4 | Debate council, adversarial rounds, mandatory safety critic, confidence scoring | Not started |
 | 5 | Foresight what-if simulator and Digital Twin snapshot API | Not started |
 | 6 | Notifier: reminder scheduler, Telegram/email delivery, wearable webhooks | Not started |
@@ -509,17 +651,19 @@ environment. A manual review of the Phase 1 and Phase 2 files was done instead.
 
 ---
 
-## Next steps (waiting for approval before Phase 3)
+## Next steps (waiting for approval before the rest of Phase 3)
 
 1. On a machine with Docker: `docker compose up --build`, then apply
    `supabase/migrations/001_init.sql`, `002_match_memory_service_role.sql`,
-   `003_api_core.sql` and `supabase/seed.sql` to a Supabase project.
-2. Try the API Core with the sample PDFs:
+   `003_api_core.sql`, `004_phase3_extraction.sql` and `supabase/seed.sql` to
+   a Supabase project.
+2. Try the API Core and Phase 3 with the sample PDFs:
    `POST /api/v1/documents/upload` with a Supabase access token, then
-   `GET /api/v1/documents/{id}/signed-url`. Check the row has `ocr_text`,
-   `ocr_confidence` and status `uploaded` or `needs_confirmation`.
+   `POST /api/v1/documents/{id}/extract`. Check the structured document,
+   classified `lab_results` rows (`confirmed_by_user=false`), medicine rows
+   and the document status (`extracted` or `needs_confirmation`).
 3. Try the AI engine endpoints with the sample reports:
    `POST /api/v1/documents/ingest` (text or base64 file), then
    `POST /api/v1/memory/search`, and `POST /api/v1/runs`.
-4. Phase 3: specialist agents (lab, medication, vitals, nutrition, mental
-   health) and causal analysis.
+4. Remaining Phase 3 work: medication, vitals, nutrition and mental health
+   agents, causal analysis, and live LLM verification.
