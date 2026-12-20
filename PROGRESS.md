@@ -50,7 +50,142 @@ differences.
 
 ---
 
-## Phase 2 — AI engine core (COMPLETE)
+## Phase 2 — API Core (COMPLETE, per supplied Phase 2 spec)
+
+Status: the user supplied a detailed Phase 2 "API Core" specification for
+`apps/api`. Rechecking the repository showed that only the earlier AI engine
+core existed; `apps/api` did not exist. The API Core is now built, migrated and
+tested. The earlier AI engine core is kept below and still passes its own
+115-check harness.
+
+### Completed tasks
+
+- [x] `apps/api/pyproject.toml`: FastAPI, uvicorn, Pydantic v2,
+      pydantic-settings, supabase, PyJWT, pytesseract, pdfplumber, pdf2image,
+      Pillow, python-multipart, slowapi, httpx, plus ruff, black and pytest for
+      development. Ruff and black settings are in the same file.
+- [x] `apps/api/Dockerfile`: Python 3.12 image with Tesseract English + Tamil
+      packs, poppler-utils, non-root user, port 8001.
+- [x] `apps/api/app/config.py`: pydantic-settings reading `.env`; no secret has
+      a real default; placeholder values mean "not configured".
+- [x] `apps/api/app/errors.py`: `AppError` and subclasses (`ValidationAppError`,
+      `OCRError`, `LLMError`, `AgentError`, `StorageError`, `AuthError`, plus
+      `ForbiddenError`, `NotFoundError`, `DuplicateDocumentError`,
+      `FileTooLargeError`, `UnsupportedFileError`, `DatabaseError`,
+      `SupabaseNotConfiguredError`) and global handlers for FastAPI validation,
+      HTTP errors, slowapi rate limits and unexpected errors.
+- [x] `apps/api/app/logging.py`: JSON log formatter and `RequestIDMiddleware`
+      (`X-Request-ID` echo or generated id, request completion log with method,
+      path, status and duration).
+- [x] `apps/api/app/deps.py`: Supabase JWT verification (HS256 with
+      `SUPABASE_JWT_SECRET`, or RS256/ES256 through the project JWKS endpoint),
+      current-user dependency, user-token Supabase gateway dependency, family
+      role lookup and write/owner guards.
+- [x] `apps/api/app/supabase.py`: async PostgREST and Storage client that sends
+      the signed-in user's JWT on every call so RLS applies. No service role key
+      is used by request handlers.
+- [x] `apps/api/app/routers/families.py`: list, create, read, update and delete
+      families. Update and delete are owner-only.
+- [x] `apps/api/app/routers/members.py`: member list, create, read, update and
+      delete. Viewers get read-only access (403 on writes).
+- [x] `apps/api/app/routers/documents.py`: `POST /api/v1/documents/upload` with
+      multipart form data, 10 MB size limit, PDF/JPG/JPEG/PNG/WEBP type check,
+      SHA-256 duplicate check per member, Storage upload to
+      `documents/{family_id}/{member_id}/{uuid}.{ext}`, document row with status
+      `processing`, and background OCR. Also `GET /api/v1/documents/{id}/signed-url`.
+- [x] `apps/api/app/services/storage.py`: upload to the private `documents`
+      bucket, signed URL creation and best-effort cleanup on failed inserts.
+- [x] `apps/api/app/services/ocr.py`: pdfplumber for digital PDFs, pdf2image +
+      Tesseract (`eng+tam`) for scans and images, mean word-confidence score
+      (0.0–1.0). Digital PDF text layers get confidence 1.0.
+- [x] `apps/api/app/services/documents.py`: upload type validation and the
+      background OCR task. It saves `ocr_text`, `ocr_confidence` and status
+      `uploaded` when confidence >= 0.6, otherwise `needs_confirmation`. OCR
+      failures also mark the row `needs_confirmation` with confidence 0.0.
+- [x] `apps/api/app/rate_limit.py`: slowapi limiter, keyed by verified user id
+      (fallback: client IP), `20/hour` on uploads by default. The limit comes
+      from `UPLOAD_RATE_LIMIT`.
+- [x] `apps/api/app/main.py`: app factory, `/api/health`, CORS, request-id
+      middleware, exception handlers and routers under `/api/v1`.
+- [x] `supabase/migrations/003_api_core.sql`: adds document `file_hash`,
+      `file_name`, `mime_type`, `file_size_bytes`, `ocr_text`, `ocr_confidence`;
+      adds status `needs_confirmation`; unique index on
+      `(member_id, file_hash)`; creates `family_users` with roles
+      `owner` / `editor` / `viewer`, RLS and backfill; updates the RLS helpers
+      to include `family_users`; creates the private `documents` Storage bucket
+      and family-scoped Storage policies when the Storage schema exists.
+- [x] `supabase/seed.sql`: adds the demo user as owner in `family_users` when
+      that table exists.
+- [x] `.env.example` and `docker-compose.yml`: new API settings, JWT secret,
+      bucket, OCR settings and an `api` service on port 8001.
+- [x] Tests: `tests/conftest.py` (mocked Supabase gateway and signed JWT
+      fixtures), `test_errors.py`, `test_upload.py`, `test_ocr.py`,
+      `test_families.py`.
+
+### Error envelope
+
+The original `knowledge.md` Section 6.2 was not available in this workspace.
+The envelope used by every error path is therefore a design choice:
+
+```json
+{
+  "error": {
+    "code": "VALIDATION_ERROR",
+    "message": "Request validation failed.",
+    "details": []
+  },
+  "request_id": "..."
+}
+```
+
+`request_id` matches the `X-Request-ID` response header and the JSON request
+log. Common codes: `VALIDATION_ERROR` (422), `AUTH_ERROR` (401), `FORBIDDEN`
+(403), `NOT_FOUND` (404), `DUPLICATE_DOCUMENT` (409), `FILE_TOO_LARGE` (413),
+`UNSUPPORTED_FILE` (415), `RATE_LIMITED` (429), `OCR_ERROR` (500),
+`STORAGE_ERROR` (502), `DATABASE_ERROR` (502), `INTERNAL_ERROR` (500).
+
+### Role model
+
+- `owner`: full access, including family update/delete.
+- `editor`: read family/members and read/write members and documents.
+- `viewer`: read-only. Any write route returns 403 `FORBIDDEN`.
+- Users with no membership get 404 for family resources.
+
+### API Core validation (2026-12-20)
+
+| Check | Result |
+|-------|--------|
+| `ruff check .` in `apps/api` | Pass |
+| `black --check .` in `apps/api` | Pass |
+| `pytest -q` in `apps/api` | Pass: 42 tests |
+| Digital PDF OCR with the Appa and Amma samples (pdfplumber) | Pass: text present, confidence 1.0 |
+| Image OCR and scanned PDF fallback (mocked Tesseract confidence data) | Pass: text, grouping, `eng+tam`, mean confidence |
+| Sample PDF upload through `POST /api/v1/documents/upload` | Pass: 202, row saved, background OCR stores `ocr_text`, confidence 1.0, status `uploaded`, Storage path correct |
+| Duplicate upload for same member | Pass: 409 `DUPLICATE_DOCUMENT` with existing document |
+| Upload size, type, viewer and member-scope checks | Pass: 413, 415, 403, 404 envelopes |
+| Low confidence / OCR failure | Pass: `needs_confirmation` with confidence 0.42 / 0.0 |
+| Upload rate limit | Pass: 20 uploads accepted, 21st returns 429 `RATE_LIMITED` |
+| Family and member CRUD, viewer read-only, owner-only family writes | Pass |
+| JWT checks: missing, invalid, expired, non-user token | Pass: 401 `AUTH_ERROR` envelope |
+| Request id echo and JSON log record | Pass |
+| `pglast` on `003_api_core.sql` and updated seed | Pass: 37 + 14 statements |
+| Existing AI engine Phase 2 harness | Pass: 115 checks, 0 fail |
+| `docker compose config -q` | Pass |
+
+Not checked here:
+
+- Live Supabase JWT verification, PostgREST calls and Storage upload/signed URL
+  calls (tests use a mocked gateway and locally signed JWTs).
+- Execution of migration 003 on PostgreSQL/Supabase; only `pglast` parsing was
+  available (no PostgreSQL or Docker daemon in this VM).
+- Real Tesseract OCR of a scanned PDF or image (no Tesseract binary in this
+  VM); the pdfplumber digital-PDF path ran for real, and Tesseract calls were
+  mocked for image/scanned paths.
+- Docker image build for `apps/api`.
+
+---
+
+## Earlier Phase 2 build — AI engine core (COMPLETE, kept)
 
 Status: OCR ingestion, local embeddings, Supabase persistence and memory
 write/search are built and validated against mocked Supabase HTTP responses.
@@ -190,7 +325,7 @@ RLS rules:
 | Phase | Scope | Status |
 |-------|-------|--------|
 | 1 | Foundation, monorepo scaffold, Supabase schema with RLS and seed data | Done |
-| 2 | AI engine core: OCR ingestion, local embeddings, Supabase persistence, memory write/search | Done |
+| 2 | API Core (`apps/api`: JWT auth, error envelope, logging, family/member CRUD, idempotent upload + OCR) and earlier AI engine core (`services/ai-engine`) | Done |
 | 3 | Specialist agents (lab, medication, vitals, nutrition, mental health) and causal analysis | Not started |
 | 4 | Debate council, adversarial rounds, mandatory safety critic, confidence scoring | Not started |
 | 5 | Foresight what-if simulator and Digital Twin snapshot API | Not started |
@@ -234,6 +369,22 @@ RLS rules:
   deployment.
 - **Web container:** Phase 1 runs the Vite dev server in the `web` container for
   local development; a static production build can replace it in Phase 10.
+- **API error envelope:** Section 6.2 was not provided, so the API Core uses
+  `{"error": {"code", "message", "details"}, "request_id"}` for every error.
+- **API Supabase access:** request handlers use the caller's JWT with a thin
+  `httpx` PostgREST/Storage client, so RLS and Storage policies apply. The AI
+  engine keeps using the service role key for server-side batch work.
+- **API roles:** `family_users.role` is `owner`, `editor` or `viewer`. Viewers
+  are read-only; only owners update or delete a family.
+- **API duplicate check:** SHA-256 hash of the file bytes, unique per
+  `member_id` (pre-check plus unique index
+  `documents_member_file_hash_unique`).
+- **API Storage path:** bucket `documents`, object key
+  `{family_id}/{member_id}/{uuid}.{ext}`; the database stores the bucket-
+  qualified `source_file_path` `documents/{family_id}/{member_id}/{uuid}.{ext}`.
+- **API OCR confirmation:** status is `uploaded` when the mean word-confidence
+  score is at least 0.6, otherwise `needs_confirmation`. A low-confidence custom
+  `OCR_CONFIRMATION_THRESHOLD` can change the cut-off.
 
 ---
 
@@ -248,7 +399,12 @@ RLS rules:
   Tesseract binary here).
 - The demo family members use the nicknames Appa (father), Amma (mother),
   Paatti (grandmother) and Arjun (son).
-- Ports: ai-engine 8000, notifier 4000, web 5173.
+- Ports: api 8001, ai-engine 8000, notifier 4000, web 5173.
+- Migration 003 expects the Supabase `storage.buckets` and `storage.objects`
+  tables for the private bucket and policies; without them it skips only that
+  Storage section. It expects the `auth` schema like migration 001.
+- `knowledge.md` Section 6.2 (exact error envelope) was never received; the
+  envelope above is the documented substitute and can be reconciled later.
 
 ---
 
@@ -276,7 +432,7 @@ Bugs found and fixed in Phase 1:
 3. `supabase_service_role_key` setting name did not match the env var name in
    `.env.example` and `docker-compose.yml`. Fixed.
 
-### Phase 2 (2026-12-20)
+### Earlier Phase 2 — AI engine core (2026-12-20)
 
 | Check | Result |
 |-------|--------|
@@ -297,7 +453,7 @@ Bugs found and fixed in Phase 1:
 | Run with store OK and embeddings unavailable: response degraded and `agent_runs` row patched | Pass |
 | Total harness checks | 115 pass, 0 fail |
 
-Bugs found and fixed in Phase 2:
+Bugs found and fixed in the earlier Phase 2 AI engine build:
 
 1. `Fasting Blood Sugar (FBS)  142 ...`: a short form in brackets between the
    test name and the value stopped the parser. The parser now skips an
@@ -312,8 +468,8 @@ Bugs found and fixed in Phase 2:
 Not checked here (no Docker daemon, no Tesseract binary, no live Supabase, no
 sentence-transformers install in this VM):
 
-- Docker image builds for the three services (including the model
-  pre-download step).
+- Docker image builds for the services (api, ai-engine, notifier, web,
+  including the model pre-download step for ai-engine).
 - Full `pip install -r requirements.txt` (torch / sentence-transformers not
   installed here; the API was tested with the core packages plus
   `pypdf`/`pypdfium2`/`pytesseract`/`Pillow`).
@@ -330,10 +486,14 @@ environment. A manual review of the Phase 1 and Phase 2 files was done instead.
 ## Next steps (waiting for approval before Phase 3)
 
 1. On a machine with Docker: `docker compose up --build`, then apply
-   `supabase/migrations/001_init.sql`, `002_match_memory_service_role.sql` and
-   `supabase/seed.sql` to a Supabase project.
-2. Try the new endpoints with the sample reports:
+   `supabase/migrations/001_init.sql`, `002_match_memory_service_role.sql`,
+   `003_api_core.sql` and `supabase/seed.sql` to a Supabase project.
+2. Try the API Core with the sample PDFs:
+   `POST /api/v1/documents/upload` with a Supabase access token, then
+   `GET /api/v1/documents/{id}/signed-url`. Check the row has `ocr_text`,
+   `ocr_confidence` and status `uploaded` or `needs_confirmation`.
+3. Try the AI engine endpoints with the sample reports:
    `POST /api/v1/documents/ingest` (text or base64 file), then
    `POST /api/v1/memory/search`, and `POST /api/v1/runs`.
-3. Phase 3: specialist agents (lab, medication, vitals, nutrition, mental
+4. Phase 3: specialist agents (lab, medication, vitals, nutrition, mental
    health) and causal analysis.

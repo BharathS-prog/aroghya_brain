@@ -106,6 +106,12 @@ begin
        set created_by = v_user
      where id = 'f0000000-0000-4000-8000-000000000001'
        and created_by is null;
+
+    if to_regclass('public.family_users') is not null then
+      insert into public.family_users (family_id, user_id, role)
+      values ('f0000000-0000-4000-8000-000000000001', v_user, 'owner')
+      on conflict (family_id, user_id) do update set role = 'owner';
+    end if;
   end if;
 end $$;
 

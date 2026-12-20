@@ -1,0 +1,328 @@
+"""Shared fixtures: mocked Supabase gateway and signed JWT tokens."""
+
+from __future__ import annotations
+
+import time
+import uuid
+from collections import defaultdict
+from datetime import UTC, datetime
+from typing import Any
+
+import jwt
+import pytest
+from fastapi.testclient import TestClient
+
+from app.config import Settings
+from app.deps import get_supabase
+from app.errors import DatabaseError, StorageError
+from app.main import create_app
+from app.rate_limit import limiter
+
+TEST_JWT_SECRET = "test-jwt-secret-for-hs256-signing-0123456789"
+
+FAMILY_ID = "f0000000-0000-4000-8000-000000000001"
+OTHER_FAMILY_ID = "f0000000-0000-4000-8000-000000000002"
+MEMBER_APPA = "a0000000-0000-4000-8000-000000000001"
+MEMBER_AMMA = "a0000000-0000-4000-8000-000000000002"
+OTHER_MEMBER = "a0000000-0000-4000-8000-000000000099"
+
+OWNER_ID = "d0000000-0000-4000-8000-000000000001"
+VIEWER_ID = "d0000000-0000-4000-8000-000000000002"
+EDITOR_ID = "d0000000-0000-4000-8000-000000000003"
+OUTSIDER_ID = "d0000000-0000-4000-8000-000000000004"
+
+
+def now_iso() -> str:
+    return datetime.now(UTC).isoformat()
+
+
+def make_settings(**overrides: Any) -> Settings:
+    values: dict[str, Any] = {
+        "_env_file": None,
+        "app_env": "test",
+        "log_level": "WARNING",
+        "supabase_url": "https://test-project.supabase.co",
+        "supabase_anon_key": "test-anon-key",
+        "supabase_jwt_secret": TEST_JWT_SECRET,
+        "supabase_jwt_audience": "authenticated",
+        "max_upload_bytes": 10_000_000,
+        "ocr_languages": "eng+tam",
+    }
+    values.update(overrides)
+    return Settings(**values)
+
+
+def make_token(
+    user_id: str,
+    *,
+    secret: str = TEST_JWT_SECRET,
+    audience: str = "authenticated",
+    role: str = "authenticated",
+    expires_delta: int = 3600,
+    email: str | None = None,
+) -> str:
+    issued_at = int(time.time())
+    payload = {
+        "sub": user_id,
+        "aud": audience,
+        "role": role,
+        "iat": issued_at,
+        "exp": issued_at + expires_delta,
+        "email": email or f"{user_id}@test.local",
+    }
+    return jwt.encode(payload, secret, algorithm="HS256")
+
+
+def auth_header(user_id: str, **kwargs: Any) -> dict[str, str]:
+    return {"Authorization": f"Bearer {make_token(user_id, **kwargs)}"}
+
+
+class FakeSupabaseGateway:
+    """In-memory stand-in for SupabaseGateway (PostgREST + Storage)."""
+
+    def __init__(self) -> None:
+        self.tables: dict[str, list[dict[str, Any]]] = defaultdict(list)
+        self.storage: dict[tuple[str, str], tuple[bytes, str]] = {}
+        self.uploads: list[dict[str, Any]] = []
+        self.signed_url_requests: list[tuple[str, str, int]] = []
+        self.deleted_objects: list[tuple[str, str]] = []
+
+    def add(self, table: str, **row: Any) -> dict[str, Any]:
+        data = dict(row)
+        data.setdefault("id", str(uuid.uuid4()))
+        data.setdefault("created_at", now_iso())
+        data.setdefault("updated_at", now_iso())
+        self.tables[table].append(data)
+        return dict(data)
+
+    @staticmethod
+    def _matches(row: dict[str, Any], eq: dict[str, Any] | None) -> bool:
+        for column, value in (eq or {}).items():
+            if value is None:
+                if row.get(column) is not None:
+                    return False
+            elif str(row.get(column)) != str(value):
+                return False
+        return True
+
+    async def select(
+        self,
+        table: str,
+        *,
+        columns: str = "*",
+        eq: dict[str, Any] | None = None,
+        in_: dict[str, list[Any]] | None = None,
+        order: str | None = None,
+        limit: int | None = None,
+    ) -> list[dict[str, Any]]:
+        rows = [dict(row) for row in self.tables.get(table, []) if self._matches(row, eq)]
+        for column, values in (in_ or {}).items():
+            wanted = {str(value) for value in values}
+            rows = [row for row in rows if str(row.get(column)) in wanted]
+        if order:
+            field, _, direction = order.partition(".")
+            rows.sort(key=lambda row: str(row.get(field) or ""), reverse=direction == "desc")
+        if limit is not None:
+            rows = rows[:limit]
+        if columns != "*":
+            requested = [col.strip() for col in columns.split(",") if col.strip()]
+            rows = [{key: row[key] for key in requested if key in row} for row in rows]
+        return rows
+
+    async def insert(
+        self, table: str, rows: dict[str, Any] | list[dict[str, Any]]
+    ) -> list[dict[str, Any]]:
+        payload = rows if isinstance(rows, list) else [rows]
+        created: list[dict[str, Any]] = []
+        for raw in payload:
+            row = dict(raw)
+            if table == "family_users":
+                duplicate = next(
+                    (
+                        existing
+                        for existing in self.tables[table]
+                        if existing.get("family_id") == row.get("family_id")
+                        and existing.get("user_id") == row.get("user_id")
+                    ),
+                    None,
+                )
+                if duplicate is not None:
+                    raise DatabaseError("duplicate family_user", upstream_status=409)
+            if "id" not in row or not row["id"]:
+                row["id"] = str(uuid.uuid4())
+            row.setdefault("created_at", now_iso())
+            row.setdefault("updated_at", now_iso())
+            self.tables[table].append(row)
+            created.append(dict(row))
+        return created
+
+    async def update(
+        self,
+        table: str,
+        patch: dict[str, Any],
+        *,
+        eq: dict[str, Any],
+    ) -> list[dict[str, Any]]:
+        if not eq:
+            raise DatabaseError("Refusing to update without a filter.")
+        updated: list[dict[str, Any]] = []
+        for row in self.tables.get(table, []):
+            if self._matches(row, eq):
+                row.update(patch)
+                row["updated_at"] = now_iso()
+                updated.append(dict(row))
+        return updated
+
+    async def delete(self, table: str, *, eq: dict[str, Any]) -> list[dict[str, Any]]:
+        if not eq:
+            raise DatabaseError("Refusing to delete without a filter.")
+        kept: list[dict[str, Any]] = []
+        deleted: list[dict[str, Any]] = []
+        for row in self.tables.get(table, []):
+            if self._matches(row, eq):
+                deleted.append(dict(row))
+            else:
+                kept.append(row)
+        self.tables[table] = kept
+        if table == "families":
+            for row in deleted:
+                family_id = row.get("id")
+                for child in ("family_users", "family_members"):
+                    self.tables[child] = [
+                        item
+                        for item in self.tables.get(child, [])
+                        if item.get("family_id") != family_id
+                    ]
+        return deleted
+
+    async def upload_object(
+        self,
+        bucket: str,
+        path: str,
+        data: bytes,
+        content_type: str,
+    ) -> None:
+        key = (bucket, path)
+        if key in self.storage:
+            raise StorageError("The object already exists.", details={"status": 409})
+        self.storage[key] = (data, content_type)
+        self.uploads.append(
+            {
+                "bucket": bucket,
+                "path": path,
+                "content_type": content_type,
+                "size": len(data),
+            }
+        )
+
+    async def create_signed_url(self, bucket: str, path: str, expires_in: int) -> str:
+        if (bucket, path) not in self.storage:
+            raise StorageError("The object does not exist.")
+        self.signed_url_requests.append((bucket, path, expires_in))
+        return (
+            f"https://test-project.supabase.co/storage/v1/object/sign/"
+            f"{bucket}/{path}?token=fake-token&expires={expires_in}"
+        )
+
+    async def delete_object(self, bucket: str, path: str) -> None:
+        self.storage.pop((bucket, path), None)
+        self.deleted_objects.append((bucket, path))
+
+
+@pytest.fixture(autouse=True)
+def _reset_rate_limiter():
+    limiter.reset()
+    yield
+    limiter.reset()
+
+
+@pytest.fixture
+def fake_gateway() -> FakeSupabaseGateway:
+    gateway = FakeSupabaseGateway()
+    gateway.add(
+        "families",
+        id=FAMILY_ID,
+        name="The Krishnamurthy Family",
+        primary_language="ta",
+        created_by=OWNER_ID,
+    )
+    gateway.add(
+        "families",
+        id=OTHER_FAMILY_ID,
+        name="Another Family",
+        primary_language="en",
+        created_by=None,
+    )
+    gateway.add("family_users", family_id=FAMILY_ID, user_id=OWNER_ID, role="owner")
+    gateway.add("family_users", family_id=FAMILY_ID, user_id=VIEWER_ID, role="viewer")
+    gateway.add("family_users", family_id=FAMILY_ID, user_id=EDITOR_ID, role="editor")
+    gateway.add(
+        "family_members",
+        id=MEMBER_APPA,
+        family_id=FAMILY_ID,
+        display_name="Krishnamurthy R",
+        nickname="Appa",
+        relation="father",
+        date_of_birth="1968-03-12",
+        gender="male",
+        blood_group="B+",
+        height_cm=168.0,
+        weight_kg=78.5,
+        conditions=["type_2_diabetes", "hypertension"],
+        allergies=["penicillin"],
+        family_history=["father_stroke"],
+        preferred_language="ta",
+    )
+    gateway.add(
+        "family_members",
+        id=MEMBER_AMMA,
+        family_id=FAMILY_ID,
+        display_name="Lakshmi K",
+        nickname="Amma",
+        relation="mother",
+        date_of_birth="1972-08-25",
+        gender="female",
+        blood_group="O+",
+        height_cm=156.0,
+        weight_kg=66.0,
+        conditions=["hypothyroidism"],
+        allergies=[],
+        family_history=[],
+        preferred_language="ta",
+    )
+    gateway.add(
+        "family_members",
+        id=OTHER_MEMBER,
+        family_id=OTHER_FAMILY_ID,
+        display_name="Other Person",
+        nickname=None,
+        relation="other",
+        date_of_birth=None,
+        gender=None,
+        blood_group=None,
+        height_cm=None,
+        weight_kg=None,
+        conditions=[],
+        allergies=[],
+        family_history=[],
+        preferred_language="en",
+    )
+    return gateway
+
+
+@pytest.fixture
+def test_settings() -> Settings:
+    return make_settings()
+
+
+@pytest.fixture
+def api_app(test_settings, fake_gateway):
+    application = create_app(test_settings)
+    application.dependency_overrides[get_supabase] = lambda: fake_gateway
+    return application
+
+
+@pytest.fixture
+def client(api_app):
+    with TestClient(api_app, raise_server_exceptions=False) as test_client:
+        yield test_client

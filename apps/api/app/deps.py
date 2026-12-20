@@ -1,0 +1,156 @@
+"""Authentication, Supabase client and family-access dependencies."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Annotated, Any
+
+import jwt
+from fastapi import Depends, Request
+
+from .config import Settings, get_settings
+from .errors import AuthError, ForbiddenError, NotFoundError
+from .supabase import SupabaseGateway, build_gateway
+
+
+@dataclass(frozen=True)
+class AuthUser:
+    id: str
+    email: str | None
+    role: str
+    token: str
+    claims: dict[str, Any] = field(default_factory=dict)
+
+
+def _is_placeholder(value: str) -> bool:
+    text = (value or "").strip().lower()
+    if not text:
+        return True
+    if text.startswith("your-") or "your-project-ref" in text:
+        return True
+    return text in {"changeme", "none", "null", "replace-me"}
+
+
+def _decode_token(token: str, settings: Settings) -> dict[str, Any]:
+    audience = settings.supabase_jwt_audience
+    options = {"require": ["exp", "sub"]}
+
+    if not _is_placeholder(settings.supabase_jwt_secret):
+        try:
+            return jwt.decode(
+                token,
+                settings.supabase_jwt_secret,
+                algorithms=["HS256"],
+                audience=audience,
+                options=options,
+            )
+        except jwt.ExpiredSignatureError as exc:
+            raise AuthError("Authentication token has expired.") from exc
+        except jwt.PyJWTError as exc:
+            raise AuthError("Invalid authentication token.") from exc
+
+    if settings.supabase_configured:
+        try:
+            header = jwt.get_unverified_header(token)
+            algorithm = header.get("alg")
+            if algorithm not in {"RS256", "ES256"}:
+                raise AuthError("Invalid authentication token.")
+            jwks_url = f"{settings.supabase_url.rstrip('/')}/auth/v1/.well-known/jwks.json"
+            jwk_client = jwt.PyJWKClient(jwks_url, cache_keys=True)
+            signing_key = jwk_client.get_signing_key_from_jwt(token)
+            return jwt.decode(
+                token,
+                signing_key.key,
+                algorithms=[algorithm],
+                audience=audience,
+                options=options,
+            )
+        except AuthError:
+            raise
+        except jwt.ExpiredSignatureError as exc:
+            raise AuthError("Authentication token has expired.") from exc
+        except Exception as exc:  # noqa: BLE001 - JWKS and JWT errors vary
+            raise AuthError("Invalid authentication token.") from exc
+
+    raise AuthError(
+        "JWT verification is not configured on the server.",
+        status_code=503,
+        code="AUTH_NOT_CONFIGURED",
+    )
+
+
+def verify_token(token: str, settings: Settings) -> AuthUser:
+    """Verify a Supabase access token and return the signed-in user."""
+    if not token or not token.strip():
+        raise AuthError("Missing authentication token.")
+    claims = _decode_token(token.strip(), settings)
+    subject = claims.get("sub")
+    if not isinstance(subject, str) or not subject.strip():
+        raise AuthError("Authentication token has no subject.")
+    role = claims.get("role")
+    if role is not None and role != "authenticated":
+        raise AuthError("A user token is required for this API.")
+    email = claims.get("email")
+    return AuthUser(
+        id=subject,
+        email=email if isinstance(email, str) else None,
+        role=str(role or "authenticated"),
+        token=token.strip(),
+        claims=claims,
+    )
+
+
+async def get_current_user(request: Request) -> AuthUser:
+    header = request.headers.get("Authorization", "")
+    if not header.lower().startswith("bearer "):
+        raise AuthError("Missing bearer token.")
+    token = header.split(" ", 1)[1].strip()
+    settings: Settings = getattr(request.app.state, "settings", None) or get_settings()
+    return verify_token(token, settings)
+
+
+async def get_supabase(
+    request: Request,
+    user: Annotated[AuthUser, Depends(get_current_user)],
+) -> SupabaseGateway:
+    settings: Settings = getattr(request.app.state, "settings", None) or get_settings()
+    return build_gateway(settings, user.token)
+
+
+async def get_family_role(gateway: SupabaseGateway, family_id: str, user_id: str) -> str | None:
+    """Return the user's role in the family, or None when there is no access."""
+    rows = await gateway.select(
+        "family_users",
+        columns="role",
+        eq={"family_id": family_id, "user_id": user_id},
+        limit=1,
+    )
+    if rows:
+        return str(rows[0].get("role") or "") or None
+    # Backwards-compatible fallback for a family created before family_users.
+    owners = await gateway.select(
+        "families",
+        columns="id",
+        eq={"id": family_id, "created_by": user_id},
+        limit=1,
+    )
+    return "owner" if owners else None
+
+
+async def require_family_role(
+    gateway: SupabaseGateway,
+    user: AuthUser,
+    family_id: str,
+    *,
+    write: bool = False,
+    owner: bool = False,
+) -> str:
+    """Check family access. Viewers are read-only; owner routes need the owner."""
+    role = await get_family_role(gateway, family_id, user.id)
+    if role is None:
+        raise NotFoundError("Family not found.")
+    if owner and role != "owner":
+        raise ForbiddenError("Only a family owner can do this.")
+    if write and role == "viewer":
+        raise ForbiddenError("Viewers have read-only access.")
+    return role

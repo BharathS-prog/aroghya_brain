@@ -1,0 +1,52 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "arogya-brain-api"
+version = "0.1.0"
+description = "Arogya Brain API Core: auth, family and member CRUD, document upload and OCR."
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi>=0.115,<1.0",
+    "uvicorn[standard]>=0.30,<1.0",
+    "pydantic>=2.7,<3.0",
+    "pydantic-settings>=2.2,<3.0",
+    "supabase>=2.0,<3.0",
+    "pyjwt[crypto]>=2.8,<3.0",
+    "pytesseract>=0.3.10,<1.0",
+    "pdfplumber>=0.11,<1.0",
+    "pdf2image>=1.17,<2.0",
+    "pillow>=10.0,<13.0",
+    "python-multipart>=0.0.9,<1.0",
+    "slowapi>=0.1.9,<1.0",
+    "httpx>=0.27,<1.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "ruff>=0.5,<1.0",
+    "black>=24.0,<26.0",
+    "pytest>=8.0,<9.0",
+]
+
+[tool.setuptools.packages.find]
+include = ["app*"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+addopts = "-ra"
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+extend-exclude = ["dist", ".venv", "venv"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+
+[tool.black]
+line-length = 100
+target-version = ["py311"]
+extend-exclude = "/(dist|\\.venv|venv)/"

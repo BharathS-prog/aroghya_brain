@@ -1,6 +1,40 @@
 name: arogya-brain
 
 services:
+  api:
+    build:
+      context: ./apps/api
+    environment:
+      APP_ENV: ${APP_ENV:-development}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173}
+      SUPABASE_URL: ${SUPABASE_URL:-}
+      SUPABASE_ANON_KEY: ${SUPABASE_ANON_KEY:-}
+      SUPABASE_SERVICE_ROLE_KEY: ${SUPABASE_SERVICE_ROLE_KEY:-}
+      SUPABASE_JWT_SECRET: ${SUPABASE_JWT_SECRET:-}
+      SUPABASE_JWT_AUDIENCE: ${SUPABASE_JWT_AUDIENCE:-authenticated}
+      SUPABASE_TIMEOUT_SECONDS: ${SUPABASE_TIMEOUT_SECONDS:-20}
+      DOCUMENTS_BUCKET: ${DOCUMENTS_BUCKET:-documents}
+      SIGNED_URL_TTL_SECONDS: ${SIGNED_URL_TTL_SECONDS:-3600}
+      MAX_UPLOAD_BYTES: ${MAX_UPLOAD_BYTES:-10000000}
+      UPLOAD_RATE_LIMIT: ${UPLOAD_RATE_LIMIT:-20/hour}
+      OCR_LANGUAGES: ${OCR_LANGUAGES:-eng+tam}
+      OCR_DPI: ${OCR_DPI:-200}
+      OCR_CONFIRMATION_THRESHOLD: ${OCR_CONFIRMATION_THRESHOLD:-0.6}
+    ports:
+      - "${API_PORT:-8001}:8001"
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/api/health', timeout=3)"
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    restart: unless-stopped
+
   ai-engine:
     build:
       context: ./services/ai-engine

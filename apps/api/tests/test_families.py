@@ -1,0 +1,237 @@
+"""Family and family-member CRUD tests, including viewer read-only access."""
+
+from __future__ import annotations
+
+from tests.conftest import (
+    EDITOR_ID,
+    FAMILY_ID,
+    MEMBER_AMMA,
+    MEMBER_APPA,
+    OTHER_FAMILY_ID,
+    OTHER_MEMBER,
+    OUTSIDER_ID,
+    OWNER_ID,
+    VIEWER_ID,
+    auth_header,
+)
+
+
+# ---------------------------------------------------------------------------
+# Families
+# ---------------------------------------------------------------------------
+def test_list_families_returns_only_own_families(client):
+    owner = client.get("/api/v1/families", headers=auth_header(OWNER_ID))
+    assert owner.status_code == 200
+    owner_body = owner.json()
+    assert len(owner_body) == 1
+    assert owner_body[0]["id"] == FAMILY_ID
+    assert owner_body[0]["role"] == "owner"
+
+    viewer = client.get("/api/v1/families", headers=auth_header(VIEWER_ID))
+    assert viewer.status_code == 200
+    assert viewer.json()[0]["role"] == "viewer"
+
+    outsider = client.get("/api/v1/families", headers=auth_header(OUTSIDER_ID))
+    assert outsider.status_code == 200
+    assert outsider.json() == []
+
+
+def test_create_family_adds_owner_membership(client, fake_gateway):
+    response = client.post(
+        "/api/v1/families",
+        headers=auth_header(OUTSIDER_ID),
+        json={"name": "  New Family  ", "primary_language": "en"},
+    )
+    assert response.status_code == 201, response.text
+    body = response.json()
+    assert body["name"] == "New Family"
+    assert body["created_by"] == OUTSIDER_ID
+    assert body["role"] == "owner"
+
+    rows = fake_gateway.tables["family_users"]
+    membership = next(
+        row for row in rows if row["family_id"] == body["id"] and row["user_id"] == OUTSIDER_ID
+    )
+    assert membership["role"] == "owner"
+
+
+def test_viewer_can_read_family_and_outsider_gets_404(client):
+    viewer = client.get(f"/api/v1/families/{FAMILY_ID}", headers=auth_header(VIEWER_ID))
+    assert viewer.status_code == 200
+    assert viewer.json()["role"] == "viewer"
+
+    outsider = client.get(f"/api/v1/families/{FAMILY_ID}", headers=auth_header(OUTSIDER_ID))
+    assert outsider.status_code == 404
+    assert outsider.json()["error"]["code"] == "NOT_FOUND"
+
+
+def test_family_update_and_delete_require_owner(client, fake_gateway):
+    viewer_patch = client.patch(
+        f"/api/v1/families/{FAMILY_ID}",
+        headers=auth_header(VIEWER_ID),
+        json={"name": "Viewer edit"},
+    )
+    assert viewer_patch.status_code == 403
+    assert viewer_patch.json()["error"]["code"] == "FORBIDDEN"
+
+    editor_patch = client.patch(
+        f"/api/v1/families/{FAMILY_ID}",
+        headers=auth_header(EDITOR_ID),
+        json={"name": "Editor edit"},
+    )
+    assert editor_patch.status_code == 403
+
+    owner_patch = client.patch(
+        f"/api/v1/families/{FAMILY_ID}",
+        headers=auth_header(OWNER_ID),
+        json={"name": "Renamed Family"},
+    )
+    assert owner_patch.status_code == 200
+    assert owner_patch.json()["name"] == "Renamed Family"
+    assert owner_patch.json()["role"] == "owner"
+
+    viewer_delete = client.delete(f"/api/v1/families/{FAMILY_ID}", headers=auth_header(VIEWER_ID))
+    assert viewer_delete.status_code == 403
+
+    owner_delete = client.delete(f"/api/v1/families/{FAMILY_ID}", headers=auth_header(OWNER_ID))
+    assert owner_delete.status_code == 204
+    assert not any(row["id"] == FAMILY_ID for row in fake_gateway.tables.get("families", []))
+    after = client.get(f"/api/v1/families/{FAMILY_ID}", headers=auth_header(OWNER_ID))
+    assert after.status_code == 404
+
+
+def test_family_validation_errors(client):
+    blank = client.post(
+        "/api/v1/families",
+        headers=auth_header(OWNER_ID),
+        json={"name": "   "},
+    )
+    assert blank.status_code == 422
+    assert blank.json()["error"]["code"] == "VALIDATION_ERROR"
+
+    empty_patch = client.patch(
+        f"/api/v1/families/{OTHER_FAMILY_ID}",
+        headers=auth_header(OUTSIDER_ID),
+        json={},
+    )
+    assert empty_patch.status_code == 422
+    assert empty_patch.json()["error"]["code"] == "VALIDATION_ERROR"
+
+    null_patch = client.patch(
+        f"/api/v1/families/{FAMILY_ID}",
+        headers=auth_header(OWNER_ID),
+        json={"name": None},
+    )
+    assert null_patch.status_code == 422
+
+
+# ---------------------------------------------------------------------------
+# Members
+# ---------------------------------------------------------------------------
+def test_viewer_can_list_and_read_members(client):
+    listing = client.get(f"/api/v1/families/{FAMILY_ID}/members", headers=auth_header(VIEWER_ID))
+    assert listing.status_code == 200
+    assert len(listing.json()) == 2
+
+    detail = client.get(
+        f"/api/v1/families/{FAMILY_ID}/members/{MEMBER_APPA}",
+        headers=auth_header(VIEWER_ID),
+    )
+    assert detail.status_code == 200
+    assert detail.json()["display_name"] == "Krishnamurthy R"
+    assert detail.json()["conditions"] == ["type_2_diabetes", "hypertension"]
+
+
+def test_viewer_cannot_write_members(client):
+    create = client.post(
+        f"/api/v1/families/{FAMILY_ID}/members",
+        headers=auth_header(VIEWER_ID),
+        json={"display_name": "Blocked Person", "relation": "other"},
+    )
+    assert create.status_code == 403
+    assert create.json()["error"]["code"] == "FORBIDDEN"
+
+    patch = client.patch(
+        f"/api/v1/families/{FAMILY_ID}/members/{MEMBER_AMMA}",
+        headers=auth_header(VIEWER_ID),
+        json={"nickname": "Blocked"},
+    )
+    assert patch.status_code == 403
+
+    delete = client.delete(
+        f"/api/v1/families/{FAMILY_ID}/members/{MEMBER_AMMA}",
+        headers=auth_header(VIEWER_ID),
+    )
+    assert delete.status_code == 403
+
+
+def test_editor_member_crud_round_trip(client):
+    create = client.post(
+        f"/api/v1/families/{FAMILY_ID}/members",
+        headers=auth_header(EDITOR_ID),
+        json={
+            "display_name": "Arjun Krishnamurthy",
+            "nickname": "Arjun",
+            "relation": "son",
+            "date_of_birth": "2006-11-02",
+            "gender": "male",
+            "blood_group": "B+",
+            "height_cm": 174.0,
+            "weight_kg": 64.0,
+            "conditions": ["allergic_rhinitis"],
+            "allergies": [],
+            "family_history": [],
+            "preferred_language": "en",
+        },
+    )
+    assert create.status_code == 201, create.text
+    created = create.json()
+    assert created["display_name"] == "Arjun Krishnamurthy"
+    assert created["family_id"] == FAMILY_ID
+
+    detail = client.get(
+        f"/api/v1/families/{FAMILY_ID}/members/{created['id']}",
+        headers=auth_header(OWNER_ID),
+    )
+    assert detail.status_code == 200
+    assert detail.json()["nickname"] == "Arjun"
+
+    updated = client.patch(
+        f"/api/v1/families/{FAMILY_ID}/members/{created['id']}",
+        headers=auth_header(OWNER_ID),
+        json={"nickname": "Junior", "conditions": []},
+    )
+    assert updated.status_code == 200
+    assert updated.json()["nickname"] == "Junior"
+    assert updated.json()["conditions"] == []
+
+    deleted = client.delete(
+        f"/api/v1/families/{FAMILY_ID}/members/{created['id']}",
+        headers=auth_header(OWNER_ID),
+    )
+    assert deleted.status_code == 204
+
+    missing = client.get(
+        f"/api/v1/families/{FAMILY_ID}/members/{created['id']}",
+        headers=auth_header(OWNER_ID),
+    )
+    assert missing.status_code == 404
+
+
+def test_member_from_other_family_is_not_found(client):
+    response = client.get(
+        f"/api/v1/families/{FAMILY_ID}/members/{OTHER_MEMBER}",
+        headers=auth_header(OWNER_ID),
+    )
+    assert response.status_code == 404
+    assert response.json()["error"]["code"] == "NOT_FOUND"
+
+
+def test_member_validation_error(client):
+    response = client.post(
+        f"/api/v1/families/{FAMILY_ID}/members",
+        headers=auth_header(OWNER_ID),
+        json={"display_name": "Bad Relation", "relation": "cousin"},
+    )
+    assert response.status_code == 422
+    assert response.json()["error"]["code"] == "VALIDATION_ERROR"

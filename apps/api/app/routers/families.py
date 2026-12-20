@@ -1,0 +1,135 @@
+"""Family CRUD routes."""
+
+from __future__ import annotations
+
+from typing import Annotated
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, Response, status
+
+from ..deps import (
+    AuthUser,
+    get_current_user,
+    get_supabase,
+    require_family_role,
+)
+from ..errors import NotFoundError
+from ..schemas import FamilyCreate, FamilyOut, FamilyUpdate
+from ..supabase import SupabaseGateway
+
+router = APIRouter(prefix="/families", tags=["families"])
+
+CurrentUser = Annotated[AuthUser, Depends(get_current_user)]
+Gateway = Annotated[SupabaseGateway, Depends(get_supabase)]
+
+
+@router.get("", response_model=list[FamilyOut])
+async def list_families(user: CurrentUser, gateway: Gateway) -> list[FamilyOut]:
+    memberships = await gateway.select(
+        "family_users",
+        columns="family_id,role",
+        eq={"user_id": user.id},
+    )
+    roles = {
+        str(row["family_id"]): str(row.get("role") or "viewer")
+        for row in memberships
+        if row.get("family_id")
+    }
+    if not roles:
+        # Fallback for a family created before family_users existed.
+        owned = await gateway.select(
+            "families",
+            columns="*",
+            eq={"created_by": user.id},
+            order="name.asc",
+        )
+        return [FamilyOut.model_validate({**row, "role": "owner"}) for row in owned]
+
+    families = await gateway.select(
+        "families",
+        columns="*",
+        in_={"id": list(roles)},
+        order="name.asc",
+    )
+    result: list[FamilyOut] = []
+    for row in families:
+        role = roles.get(str(row["id"]))
+        if role is not None:
+            result.append(FamilyOut.model_validate({**row, "role": role}))
+    return result
+
+
+@router.post("", response_model=FamilyOut, status_code=status.HTTP_201_CREATED)
+async def create_family(
+    payload: FamilyCreate,
+    user: CurrentUser,
+    gateway: Gateway,
+) -> FamilyOut:
+    inserted = await gateway.insert(
+        "families",
+        {
+            "name": payload.name,
+            "primary_language": payload.primary_language,
+            "created_by": user.id,
+        },
+    )
+    if not inserted:
+        raise NotFoundError("The family could not be created.")
+    family = inserted[0]
+    try:
+        await gateway.insert(
+            "family_users",
+            {
+                "family_id": family["id"],
+                "user_id": user.id,
+                "role": "owner",
+            },
+        )
+    except Exception:
+        try:
+            await gateway.delete("families", eq={"id": family["id"]})
+        except Exception:  # noqa: BLE001 - best effort cleanup
+            pass
+        raise
+    return FamilyOut.model_validate({**family, "role": "owner"})
+
+
+@router.get("/{family_id}", response_model=FamilyOut)
+async def get_family(
+    family_id: UUID,
+    user: CurrentUser,
+    gateway: Gateway,
+) -> FamilyOut:
+    role = await require_family_role(gateway, user, str(family_id))
+    rows = await gateway.select("families", columns="*", eq={"id": str(family_id)}, limit=1)
+    if not rows:
+        raise NotFoundError("Family not found.")
+    return FamilyOut.model_validate({**rows[0], "role": role})
+
+
+@router.patch("/{family_id}", response_model=FamilyOut)
+async def update_family(
+    family_id: UUID,
+    payload: FamilyUpdate,
+    user: CurrentUser,
+    gateway: Gateway,
+) -> FamilyOut:
+    role = await require_family_role(gateway, user, str(family_id), owner=True)
+    patch = payload.model_dump(exclude_unset=True, mode="json")
+    updated = await gateway.update("families", patch, eq={"id": str(family_id)})
+    if not updated:
+        raise NotFoundError("Family not found.")
+    return FamilyOut.model_validate({**updated[0], "role": role})
+
+
+@router.delete("/{family_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_family(
+    family_id: UUID,
+    user: CurrentUser,
+    gateway: Gateway,
+) -> Response:
+    await require_family_role(gateway, user, str(family_id), owner=True)
+    deleted = await gateway.delete("families", eq={"id": str(family_id)})
+    if not deleted:
+        raise NotFoundError("Family not found.")
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
