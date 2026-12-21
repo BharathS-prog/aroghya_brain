@@ -117,6 +117,12 @@ async def get_supabase(
     return build_gateway(settings, user.token)
 
 
+async def get_public_gateway(request: Request) -> SupabaseGateway:
+    """Gateway for the public emergency link: anon key, no user token."""
+    settings: Settings = getattr(request.app.state, "settings", None) or get_settings()
+    return build_gateway(settings, settings.supabase_anon_key)
+
+
 async def get_family_role(gateway: SupabaseGateway, family_id: str, user_id: str) -> str | None:
     """Return the user's role in the family, or None when there is no access."""
     rows = await gateway.select(

@@ -222,3 +222,11 @@ class DocumentOut(_ResponseModel):
 class SignedUrlResponse(BaseModel):
     url: str
     expires_in: int
+
+
+# ---------------------------------------------------------------------------
+# Care plan (Phase 5)
+# ---------------------------------------------------------------------------
+class CarePlanRequest(_RequestModel):
+    language: PrimaryLanguage | None = None
+    create_reminders: bool = True

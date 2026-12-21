@@ -5,7 +5,7 @@ from __future__ import annotations
 import time
 import uuid
 from collections import defaultdict
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from typing import Any
 
 import jwt
@@ -13,7 +13,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.config import Settings
-from app.deps import get_supabase
+from app.deps import get_public_gateway, get_supabase
 from app.errors import DatabaseError, StorageError
 from app.llm.base import LLMProviderError, parse_json_output
 from app.llm.router import LLMRouter
@@ -280,6 +280,8 @@ class FakeSupabaseGateway:
                 )
             scored.sort(key=lambda item: float(item["similarity"]), reverse=True)
             return scored[:limit]
+        if function == "get_emergency_summary":
+            return self._get_emergency_summary(params)
         if function != "save_document_extraction":
             raise _DatabaseError(f"Unknown RPC function: {function}")
         family_id = params.get("p_family_id")
@@ -320,7 +322,7 @@ class FakeSupabaseGateway:
         for row in medicine_rows:
             if not row.get("name"):
                 raise _DatabaseError("medications_name_length")
-        # Re-extracting the same document replaces its earlier extracted rows.
+        # Re-extracting the same document replaces only unconfirmed rows.
         for table in ("lab_results", "medications"):
             self.tables[table] = [
                 row
@@ -329,6 +331,7 @@ class FakeSupabaseGateway:
                     row.get("document_id") == document_id
                     and row.get("family_id") == family_id
                     and row.get("member_id") == member_id
+                    and not bool(row.get("confirmed_by_user", False))
                 )
             ]
         for row in lab_rows:
@@ -364,8 +367,100 @@ class FakeSupabaseGateway:
                 start_date=row.get("start_date"),
                 end_date=row.get("end_date"),
                 is_active=row.get("is_active", True),
+                confirmed_by_user=False,
             )
         return {"lab_results": len(lab_rows), "medications": len(medicine_rows)}
+
+    def _get_emergency_summary(self, params: dict[str, Any]) -> dict[str, Any] | None:
+        token_hash = params.get("p_token_hash")
+        link = next(
+            (
+                row
+                for row in self.tables.get("emergency_share_links", [])
+                if row.get("token_hash") == token_hash
+            ),
+            None,
+        )
+        if link is None:
+            return None
+        self.add(
+            "emergency_access_logs",
+            link_id=link.get("id"),
+            family_id=link.get("family_id"),
+            accessed_at=now_iso(),
+            ip_address=params.get("p_ip"),
+            user_agent=params.get("p_user_agent"),
+        )
+        if link.get("revoked_at"):
+            return None
+        try:
+            expires = datetime.fromisoformat(str(link.get("expires_at")).replace("Z", "+00:00"))
+        except (TypeError, ValueError):
+            return None
+        if expires.tzinfo is None:
+            expires = expires.replace(tzinfo=UTC)
+        if expires <= datetime.now(UTC):
+            return None
+        member = next(
+            (
+                row
+                for row in self.tables.get("family_members", [])
+                if row.get("id") == link.get("member_id")
+                and row.get("family_id") == link.get("family_id")
+            ),
+            None,
+        )
+        if member is None:
+            return None
+        today = datetime.now(UTC).date().isoformat()
+        medicines: list[dict[str, Any]] = []
+        for med in self.tables.get("medications", []):
+            if med.get("member_id") != member.get("id"):
+                continue
+            if med.get("family_id") != member.get("family_id"):
+                continue
+            if med.get("is_active") is False:
+                continue
+            end_date = med.get("end_date")
+            if end_date is not None and str(end_date)[:10] < today:
+                continue
+            medicines.append(
+                {
+                    "name": med.get("name"),
+                    "dosage": med.get("dosage"),
+                    "frequency": med.get("frequency"),
+                }
+            )
+        medicines.sort(key=lambda item: str(item.get("name") or "").lower())
+        age: int | None = None
+        dob = member.get("date_of_birth")
+        if dob:
+            try:
+                born = date.fromisoformat(str(dob)[:10])
+                reference = datetime.now(UTC).date()
+                age = (
+                    reference.year
+                    - born.year
+                    - ((reference.month, reference.day) < (born.month, born.day))
+                )
+            except ValueError:
+                age = None
+        contact_name = member.get("emergency_contact_name")
+        contact_phone = member.get("emergency_contact_phone")
+        return {
+            "name": str(member.get("display_name") or "Family member"),
+            "age": age,
+            "blood_group": member.get("blood_group"),
+            "allergies": list(member.get("allergies") or []),
+            "conditions": list(member.get("conditions") or []),
+            "active_medicines": medicines,
+            "emergency_contact": {
+                "name": contact_name,
+                "phone": contact_phone,
+            },
+            "preferred_language": member.get("preferred_language") or "en",
+            "generated_at": now_iso(),
+        }
 
     async def upload_object(
         self,
@@ -560,6 +655,7 @@ def test_settings() -> Settings:
 def api_app(test_settings, fake_gateway):
     application = create_app(test_settings)
     application.dependency_overrides[get_supabase] = lambda: fake_gateway
+    application.dependency_overrides[get_public_gateway] = lambda: fake_gateway
     return application
 
 

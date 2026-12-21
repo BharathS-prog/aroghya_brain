@@ -61,6 +61,41 @@ values
 on conflict (id) do nothing;
 
 -- ----------------------------------------------------------------------------
+-- Emergency contacts (Phase 5). Synthetic phone numbers for the demo only.
+-- Skipped on older schemas where migration 006 has not run yet.
+-- ----------------------------------------------------------------------------
+do $$
+begin
+  if exists (
+    select 1 from information_schema.columns
+    where table_schema = 'public'
+      and table_name = 'family_members'
+      and column_name = 'emergency_contact_name'
+  ) then
+    update public.family_members
+       set emergency_contact_name = 'Lakshmi K (wife)',
+           emergency_contact_phone = '+91-9000000002'
+     where id = 'a0000000-0000-4000-8000-000000000001'
+       and emergency_contact_name is null;
+    update public.family_members
+       set emergency_contact_name = 'Krishnamurthy R (husband)',
+           emergency_contact_phone = '+91-9000000001'
+     where id = 'a0000000-0000-4000-8000-000000000002'
+       and emergency_contact_name is null;
+    update public.family_members
+       set emergency_contact_name = 'Arjun Krishnamurthy (grandson)',
+           emergency_contact_phone = '+91-9000000004'
+     where id = 'a0000000-0000-4000-8000-000000000003'
+       and emergency_contact_name is null;
+    update public.family_members
+       set emergency_contact_name = 'Krishnamurthy R (father)',
+           emergency_contact_phone = '+91-9000000001'
+     where id = 'a0000000-0000-4000-8000-000000000004'
+       and emergency_contact_name is null;
+  end if;
+end $$;
+
+-- ----------------------------------------------------------------------------
 -- Demo auth user (Supabase only). Skipped when auth schema or pgcrypto is
 -- absent, for example on a plain PostgreSQL syntax-check database.
 -- ----------------------------------------------------------------------------
@@ -193,6 +228,48 @@ values
   ('1b000000-0000-4000-8000-000000000013', 'f0000000-0000-4000-8000-000000000001',
    'a0000000-0000-4000-8000-000000000002', 'd1000000-0000-4000-8000-000000000002',
    'Hemoglobin', 'HGB', 11.2, 'g/dL', 12.0, 15.5, '12.0 - 15.5', 'low', '2026-11-20')
+on conflict (id) do nothing;
+
+-- ----------------------------------------------------------------------------
+-- HbA1c history for Appa (Phase 5 trend demo, synthetic). Three older
+-- confirmed values plus the 18-Nov-2026 value above (unconfirmed) give a
+-- rising HbA1c trend with 4 points.
+-- ----------------------------------------------------------------------------
+insert into public.documents
+  (id, family_id, member_id, doc_type, title, doc_date, language, status,
+   source_file_path, raw_text, summary_en, summary_ta)
+values
+  ('d1000000-0000-4000-8000-000000000011', 'f0000000-0000-4000-8000-000000000001',
+   'a0000000-0000-4000-8000-000000000001', 'lab_report',
+   'HbA1c Review - February 2026 (synthetic history)', '2026-02-14', 'en', 'extracted',
+   null, 'HbA1c 5.9 %', 'Historical synthetic HbA1c result for the trend demo.',
+   null),
+  ('d1000000-0000-4000-8000-000000000012', 'f0000000-0000-4000-8000-000000000001',
+   'a0000000-0000-4000-8000-000000000001', 'lab_report',
+   'HbA1c Review - May 2026 (synthetic history)', '2026-05-16', 'en', 'extracted',
+   null, 'HbA1c 6.4 %', 'Historical synthetic HbA1c result for the trend demo.',
+   null),
+  ('d1000000-0000-4000-8000-000000000013', 'f0000000-0000-4000-8000-000000000001',
+   'a0000000-0000-4000-8000-000000000001', 'lab_report',
+   'HbA1c Review - August 2026 (synthetic history)', '2026-08-17', 'en', 'extracted',
+   null, 'HbA1c 6.9 %', 'Historical synthetic HbA1c result for the trend demo.',
+   null)
+on conflict (id) do nothing;
+
+insert into public.lab_results
+  (id, family_id, member_id, document_id, test_name, test_code,
+   value_numeric, unit, reference_low, reference_high, reference_text, flag,
+   measured_at, confirmed_by_user)
+values
+  ('1b000000-0000-4000-8000-000000000014', 'f0000000-0000-4000-8000-000000000001',
+   'a0000000-0000-4000-8000-000000000001', 'd1000000-0000-4000-8000-000000000011',
+   'HbA1c', 'HBA1C', 5.9, '%', 4.0, 5.6, '4.0 - 5.6', 'borderline', '2026-02-14', true),
+  ('1b000000-0000-4000-8000-000000000015', 'f0000000-0000-4000-8000-000000000001',
+   'a0000000-0000-4000-8000-000000000001', 'd1000000-0000-4000-8000-000000000012',
+   'HbA1c', 'HBA1C', 6.4, '%', 4.0, 5.6, '4.0 - 5.6', 'borderline', '2026-05-16', true),
+  ('1b000000-0000-4000-8000-000000000016', 'f0000000-0000-4000-8000-000000000001',
+   'a0000000-0000-4000-8000-000000000001', 'd1000000-0000-4000-8000-000000000013',
+   'HbA1c', 'HBA1C', 6.9, '%', 4.0, 5.6, '4.0 - 5.6', 'high', '2026-08-17', true)
 on conflict (id) do nothing;
 
 -- ----------------------------------------------------------------------------

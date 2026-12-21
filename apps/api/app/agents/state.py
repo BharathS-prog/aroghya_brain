@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, datetime
 from typing import Any, Generic, Literal, TypeVar
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from ..schemas import DocType, Language
+from .guidance import GENERAL_INFORMATION_LABEL, GUIDANCE_LINE_EN
 
 Classification = Literal["low", "normal", "borderline", "high", "critical", "unknown"]
 DocumentStatus = Literal[
@@ -269,3 +270,188 @@ class AgentState(BaseModel):
     doctor_review_required: bool = True
     degraded_agents: list[str] = Field(default_factory=list)
     errors: list[str] = Field(default_factory=list)
+
+
+# ---------------------------------------------------------------------------
+# Phase 5: trends, care plan, reminders and emergency summary
+# ---------------------------------------------------------------------------
+TrendDirection = Literal["rising", "falling", "stable", "not_enough_history"]
+TrendRiskFlag = Literal[
+    "none",
+    "moving_toward_borderline_high",
+    "moving_toward_high",
+    "already_high_and_rising",
+    "moving_toward_borderline_low",
+    "moving_toward_low",
+    "already_low_and_falling",
+]
+InformationLabel = Literal["citation", "general information"]
+
+
+class TrendExplanations(BaseModel):
+    """LLM output for Trend Risk: explanation text only."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    explanations: list[ExplanationItem] = Field(default_factory=list)
+
+
+class TrendPoint(BaseModel):
+    """One numeric lab result in a trend series, labelled confirmed or not."""
+
+    lab_result_id: str | None = None
+    document_id: str | None = None
+    measured_at: date | None = None
+    value: float
+    unit: str | None = None
+    flag: Classification = "unknown"
+    confirmed_by_user: bool = False
+
+
+class TrendItem(BaseModel):
+    """Deterministic trend for one member and one lab test."""
+
+    member_id: str
+    test_name: str
+    test_code: str | None = None
+    unit: str | None = None
+    direction: TrendDirection = "not_enough_history"
+    point_count: int = 0
+    confirmed_count: int = 0
+    unconfirmed_count: int = 0
+    points: list[TrendPoint] = Field(default_factory=list)
+    first_value: float | None = None
+    latest_value: float | None = None
+    total_change: float | None = None
+    rate_per_month: float | None = None
+    latest_flag: Classification = "unknown"
+    risk_flag: TrendRiskFlag = "none"
+    risk_label: str = "No clear risk flag"
+    explanation: str = ""
+    normal_low: float | None = None
+    normal_high: float | None = None
+    borderline_low: float | None = None
+    borderline_high: float | None = None
+    critical_low: float | None = None
+    critical_high: float | None = None
+
+
+class TrendRiskOutput(BaseModel):
+    family_id: str | None = None
+    member_id: str
+    member_name: str
+    age: int | None = None
+    gender: str | None = None
+    trends: list[TrendItem] = Field(default_factory=list)
+    not_enough_history: bool = False
+    guidance_line: str = GUIDANCE_LINE_EN
+
+
+class TrendRiskResponse(TrendRiskOutput):
+    """Response for GET /families/{id}/members/{mid}/trends."""
+
+    degraded_agents: list[str] = Field(default_factory=list)
+    errors: list[str] = Field(default_factory=list)
+    disclaimer: str = GUIDANCE_LINE_EN
+
+
+class CareStatement(BaseModel):
+    """One guidance statement with a citation or the general-information label."""
+
+    text: str = Field(min_length=1, max_length=800)
+    label: InformationLabel = GENERAL_INFORMATION_LABEL  # type: ignore[assignment]
+    citation_chunk_ids: list[str] = Field(default_factory=list)
+    citations: list[Citation] = Field(default_factory=list)
+
+
+class SuggestedTest(BaseModel):
+    """One rule-based follow-up test suggestion."""
+
+    rule_id: str | None = None
+    name: str
+    timing: str
+    reason: str
+    label: InformationLabel = GENERAL_INFORMATION_LABEL  # type: ignore[assignment]
+    citation_chunk_ids: list[str] = Field(default_factory=list)
+    citations: list[Citation] = Field(default_factory=list)
+
+
+class ReminderScheduleItem(BaseModel):
+    """One medicine reminder in the care plan and the reminders table."""
+
+    title: str = ""
+    medicine_id: str | None = None
+    medicine_name: str
+    dosage: str | None = None
+    frequency: str | None = None
+    instructions: str = ""
+    is_as_needed: bool = False
+    times: list[str] = Field(default_factory=list)
+    schedule_cron: str = "0 9 * * *"
+    schedule_description: str = ""
+    reminder_id: str | None = None
+
+
+class CarePlanOutput(BaseModel):
+    family_id: str | None = None
+    member_id: str
+    member_name: str
+    language: Literal["en", "ta"] = "en"
+    simple_explanation: list[CareStatement] = Field(default_factory=list)
+    suggested_tests: list[SuggestedTest] = Field(default_factory=list)
+    doctor_questions: list[CareStatement] = Field(default_factory=list)
+    medicine_reminders: list[ReminderScheduleItem] = Field(default_factory=list)
+    disclaimer: str = GUIDANCE_LINE_EN
+    no_reliable_reference_found: bool = False
+
+
+class CarePlanResponse(CarePlanOutput):
+    """Response for POST /families/{id}/members/{mid}/care-plan."""
+
+    degraded_agents: list[str] = Field(default_factory=list)
+    errors: list[str] = Field(default_factory=list)
+    general_information_label: str = GENERAL_INFORMATION_LABEL
+
+
+class EmergencyContact(BaseModel):
+    name: str | None = None
+    phone: str | None = None
+
+
+class EmergencyMedicine(BaseModel):
+    name: str
+    dosage: str | None = None
+    frequency: str | None = None
+
+
+class EmergencySummary(BaseModel):
+    """Read-only one-page emergency summary. It carries no IDs or tokens."""
+
+    name: str
+    age: int | None = None
+    blood_group: str | None = None
+    allergies: list[str] = Field(default_factory=list)
+    conditions: list[str] = Field(default_factory=list)
+    active_medicines: list[EmergencyMedicine] = Field(default_factory=list)
+    emergency_contact: EmergencyContact = Field(default_factory=EmergencyContact)
+    preferred_language: str = "en"
+    generated_at: datetime | None = None
+
+
+class EmergencySummaryCreateResponse(BaseModel):
+    link_id: str
+    family_id: str
+    member_id: str
+    url: str
+    expires_at: datetime
+    ttl_hours: int = 24
+    qr_data_url: str
+    summary: EmergencySummary
+    disclaimer: str = GUIDANCE_LINE_EN
+
+
+class EmergencyRevokeResponse(BaseModel):
+    revoked: bool = True
+    revoked_count: int = 1
+    link_id: str | None = None
+    revoked_at: datetime | None = None

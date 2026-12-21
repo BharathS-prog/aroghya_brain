@@ -1,6 +1,6 @@
 # Arogya Brain — Progress
 
-Last updated: 2026-12-20
+Last updated: 2026-12-21
 
 ## Important note on the specification source
 
@@ -482,6 +482,159 @@ Not checked here:
 - Live seed-family check through the running API with real embedded KB chunks;
   the endpoint flow was tested with mocked gateway tables and a fake embedder.
 - Docker image build for `apps/api` with the new e5 model download.
+
+---
+
+## Phase 5 — Trend, Risk and Care Action (COMPLETE, code + local checks; live check pending)
+
+Note: this Phase 5 slice is the user-supplied trend, risk and care action scope.
+It was built without live Supabase verification because no Supabase secrets are
+saved in this workspace yet. Migration 006 was parsed with `pglast`, and all
+tests use the mocked gateway or `httpx` request shapes.
+
+### Fixes first
+
+- [x] Extraction save deletes only rows where `confirmed_by_user = false`.
+      `supabase/migrations/006_phase5_trends.sql` adds
+      `medications.confirmed_by_user` and replaces
+      `save_document_extraction` so user-confirmed lab results and medicines
+      survive a later re-extraction. The fake gateway in `tests/conftest.py`
+      mirrors this rule.
+- [x] Extraction save stays atomic: `lab_results` and `medications` still save
+      through one `save_document_extraction` RPC call in one transaction; no
+      separate REST writes were added.
+- [x] RAG similarity threshold calibrated with real sample queries (below) and
+      changed from 0.75 to 0.84 in `app/config.py` and `.env.example`.
+
+### RAG threshold calibration (2026-12-21)
+
+Script: `apps/api/scripts/calibrate_rag_threshold.py` (run from `apps/api`:
+`python scripts/calibrate_rag_threshold.py`). It needs no Supabase connection:
+it embeds the 11 Markdown KB notes (11 chunks) and the sample queries with the
+real local `intfloat/multilingual-e5-small` model, then sweeps thresholds.
+
+| Item | Value |
+|------|-------|
+| Queries | 28 total: 20 relevant, 8 not covered / irrelevant (`out_of_scope` and `irrelevant`) |
+| Relevant top-1 similarity | 0.7593 to 0.9270 |
+| Other top-1 similarity | 0.7250 to 0.8390 |
+| Threshold sweep | 0.50 to 0.95 in steps of 0.01 |
+| **Chosen threshold** | **0.84** |
+| Result at 0.84 | TP 18, FP 0, FN 2, TN 8; precision 1.00, recall 0.90, accuracy 0.9286 |
+
+Why 0.84:
+- The old 0.75 threshold let 6 of the 8 non-relevant queries through.
+- 0.84 lets no non-relevant query through on this set. The two relevant
+  queries below 0.84 ("What is Jan Aushadhi?" at 0.7593 and "Are millets good
+  for blood sugar?" at 0.8285) return `no reliable reference found` and the
+  care plan labels them "general information" instead of guessing.
+
+### Completed tasks
+
+- [x] `apps/api/app/agents/guidance.py`: shared wording guard
+      (`FORBIDDEN_MEDICAL_PHRASES`, `is_safe_guidance_text`), guidance lines in
+      English and Tamil, and shared date/age/condition helpers.
+- [x] `apps/api/app/agents/trend_risk.py`: per member per test, reads numeric
+      `lab_results` over time (confirmed and unconfirmed points are labelled
+      on every point with separate counts). Direction (`rising`, `falling`,
+      `stable`), total change and monthly rate come from plain Python
+      (least-squares slope). Fewer than 3 points returns `not_enough_history`
+      and the text "not enough history". Ranges come from
+      `apps/api/data/lab_ranges.json` with age and gender selection. Flags:
+      `moving_toward_borderline_high`, `moving_toward_high`,
+      `already_high_and_rising`, `moving_toward_borderline_low`,
+      `moving_toward_low`, `already_low_and_falling`, `none`. The LLM only
+      writes explanations (`prompts/trend_risk.txt`); unsafe or diagnostic
+      text is replaced by the deterministic explanation. All explanations say
+      "worth discussing with your doctor".
+- [x] `apps/api/data/follow_ups.json`: 9 bilingual follow-up rules (HbA1c,
+      fasting sugar, thyroid, anemia, kidney panel, creatinine/eGFR, lipids,
+      vitamin D, NSAID + CKD).
+- [x] `apps/api/app/agents/care_action.py`: English or Tamil care plan from
+      the member's `preferred_language` or the request `language`. Outputs
+      simple explanation, rule-based suggested tests, 5 to 7 doctor questions,
+      and medicine reminder schedule. Every statement and suggested test
+      carries citation chunk IDs when RAG returns a chunk, otherwise
+      `label = "general information"`. Statement text never uses diagnostic or
+      prescription wording.
+- [x] `apps/api/app/services/reminders.py`: maps frequency words to times and
+      cron, builds reminders from active medicines, creates reminder rows once
+      per member and medicine (idempotent), and has a background scheduler
+      stub (`ReminderSchedulerStub`) that finds due rows and sends nothing (no
+      SMS or WhatsApp yet).
+- [x] `apps/api/app/services/emergency_summary.py`: one-page summary (name,
+      age, blood group, allergies, conditions, active medicines, emergency
+      contact), random token stored only as SHA-256 hash, default 24 h expiry,
+      PNG QR data URL (`qrcode` library), owner revoke, public read-only JSON
+      or 1-page HTML (`Accept: text/html`) with escaped values and no external
+      assets.
+- [x] `apps/api/app/routers/care.py`:
+      `GET /api/v1/families/{id}/members/{mid}/trends`,
+      `POST /api/v1/families/{id}/members/{mid}/care-plan` (writes reminder
+      rows; viewers get 403),
+      `POST /api/v1/families/{id}/members/{mid}/emergency-summary` (write role),
+      `DELETE /api/v1/families/{id}/members/{mid}/emergency-summary` (owner
+      only), and `GET /api/v1/public/emergency/{token}` (anon gateway).
+      Outsiders from another family get 404.
+- [x] `supabase/migrations/006_phase5_trends.sql`: `medications.confirmed_by_user`,
+      emergency contact columns, conditional-delete save RPC,
+      `emergency_share_links`, `emergency_access_logs`, and
+      `get_emergency_summary()` (SECURITY DEFINER, granted to anon, returns
+      only the summary fields and logs every access including expired or
+      revoked links).
+- [x] `supabase/seed.sql`: 3 older confirmed HbA1c results for Appa
+      (5.9, 6.4, 6.9) plus the existing 7.8 unconfirmed result, giving a rising
+      4-point HbA1c trend; synthetic emergency contacts for all 4 members.
+- [x] `apps/api/app/config.py`, `.env.example`, `pyproject.toml`: added the
+      `qrcode` dependency, `EMERGENCY_LINK_TTL_HOURS=24`, `PUBLIC_BASE_URL`,
+      calibrated threshold 0.84.
+- [x] Tests: `test_phase5_fixes.py`, `test_trend_risk.py`, `test_care_plan.py`,
+      `test_emergency_summary.py`, `test_reminders.py`,
+      `test_rag_calibration.py`; fake gateway updated for confirmed-row
+      deletes and `get_emergency_summary`.
+
+### Phase 5 validation (2026-12-21)
+
+| Check | Result |
+|-------|--------|
+| `ruff check .` in `apps/api` | Pass |
+| `black --check .` in `apps/api` | Pass: 72 files unchanged |
+| `pytest -q` in `apps/api` | Pass: 201 tests (165 previous + 36 new) |
+| Trend direction | Pass: HbA1c 5.6, 5.9, 6.2 rising; 7.8, 7.1, 6.4 falling; 5.6, 5.6, 5.6 stable |
+| Fewer than 3 points | Pass: `not_enough_history`, text "not enough history" |
+| Moving toward borderline/high | Pass: 5.6 → 5.9 → 6.2 flags `moving_toward_borderline_high` |
+| Age/gender ranges | Pass: hemoglobin normal low 12.0 for female and 13.0 for male |
+| LLM wording guard | Pass: "You have diabetes..." replaced; safe LLM text accepted; numbers and flags stay deterministic |
+| Care plan wording | Pass: no forbidden diagnostic/prescription phrase in English or Tamil output |
+| Tamil output | Pass: `language=ta` and profile default give Tamil statements, questions, reminders and disclaimer |
+| Citations | Pass: every statement or suggested test has citation chunk IDs or `label = "general information"` |
+| Reminders | Pass: times/cron per frequency, as-needed skipped from timed slots, created once per member + medicine, stub sends nothing |
+| Emergency summary | Pass: QR PNG data URL, link valid 24 h, summary fields correct, active medicines only |
+| Public link | Pass: read-only JSON/HTML, no IDs or token, access logged; expired and revoked links return 404 and are logged |
+| Access control | Pass: outsider 404, viewer care-plan/emergency POST 403, editor revoke 403, owner revoke 200, unauth 401 |
+| Extraction save fix | Pass: confirmed lab and medicine rows survive re-extraction; only unconfirmed rows are replaced |
+| RAG threshold calibration | Pass: 28 real queries, chosen 0.84 (precision 1.00, recall 0.90) |
+| `pglast` on `006_phase5_trends.sql` and seed | Pass: 33 + 17 statements |
+| Seed changes | Pass: HbA1c history rows and emergency contacts present in `seed.sql` |
+| `follow_ups.json` JSON | Pass |
+
+Not checked here:
+
+- Live Supabase execution of migration 006 and the updated seed.
+- Live seed-family calls for `trends`, `care-plan`, `emergency-summary` and
+  the public QR link. Endpoint tests use the fake gateway, mocked embeddings
+  and `httpx.MockTransport`; the RAG calibration ran with the real local e5
+  model.
+- Real QR scan on a phone and the one-page HTML on a device.
+- Docker image build with the new `qrcode` dependency.
+
+Next live checks (when Supabase secrets are saved):
+
+1. Apply `supabase/migrations/006_phase5_trends.sql`, then re-run `supabase/seed.sql`.
+2. Call `GET /api/v1/families/f0000000-0000-4000-8000-000000000001/members/a0000000-0000-4000-8000-000000000001/trends`
+   and expect the 4-point HbA1c trend with flag `already_high_and_rising`.
+3. Call `POST .../care-plan` with `{"language": "ta"}` and open the emergency
+   summary link.
 
 ---
 

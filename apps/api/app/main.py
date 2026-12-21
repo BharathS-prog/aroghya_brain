@@ -15,7 +15,7 @@ from .errors import register_exception_handlers
 from .llm.router import LLMRouter
 from .logging import RequestIDMiddleware, configure_logging
 from .rate_limit import limiter, set_upload_rate_limit
-from .routers import documents, families, medicine_safety, members
+from .routers import care, documents, families, medicine_safety, members
 from .services.embeddings import LocalEmbeddings
 from .services.ocr import OCRService
 
@@ -76,6 +76,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(members.router, prefix=settings.api_prefix)
     app.include_router(documents.router, prefix=settings.api_prefix)
     app.include_router(medicine_safety.router, prefix=settings.api_prefix)
+    app.include_router(care.router, prefix=settings.api_prefix)
+    app.include_router(care.public_router, prefix=settings.api_prefix)
 
     logger.info(
         "API started (env=%s, supabase_configured=%s, jwt_configured=%s)",

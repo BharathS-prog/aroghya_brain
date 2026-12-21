@@ -64,9 +64,13 @@ class Settings(BaseSettings):
     embedding_dimensions: int = 384
     embedding_device: str = "cpu"
     rag_top_k: int = 5
-    rag_similarity_threshold: float = 0.75
+    rag_similarity_threshold: float = 0.84
     kb_chunk_tokens: int = 500
     kb_chunk_overlap_tokens: int = 50
+
+    # Emergency summary QR links
+    emergency_link_ttl_hours: int = 24
+    public_base_url: str = "http://localhost:8001"
 
     @property
     def cors_origin_list(self) -> list[str]:
