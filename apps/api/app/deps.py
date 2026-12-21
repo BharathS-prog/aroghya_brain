@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import Annotated, Any
 
@@ -9,8 +10,10 @@ import jwt
 from fastapi import Depends, Request
 
 from .config import Settings, get_settings
-from .errors import AuthError, ForbiddenError, NotFoundError
-from .supabase import SupabaseGateway, build_gateway
+from .errors import AuthError, ForbiddenError, NotFoundError, SupabaseNotConfiguredError
+from .supabase import SupabaseGateway, build_gateway, delete_auth_user
+
+AuthAdmin = Callable[[str], Awaitable[None]]
 
 
 @dataclass(frozen=True)
@@ -121,6 +124,24 @@ async def get_public_gateway(request: Request) -> SupabaseGateway:
     """Gateway for the public emergency link: anon key, no user token."""
     settings: Settings = getattr(request.app.state, "settings", None) or get_settings()
     return build_gateway(settings, settings.supabase_anon_key)
+
+
+async def get_auth_admin(request: Request) -> AuthAdmin:
+    """Return a callable that deletes one Supabase Auth user.
+
+    Account deletion uses the service role key on the server only. If the key
+    is not configured the endpoint returns 503 instead of pretending to delete.
+    """
+    settings: Settings = getattr(request.app.state, "settings", None) or get_settings()
+    if not settings.supabase_service_configured:
+        raise SupabaseNotConfiguredError(
+            "Account deletion needs SUPABASE_SERVICE_ROLE_KEY on the API server."
+        )
+
+    async def _delete_auth_user(user_id: str) -> None:
+        await delete_auth_user(settings, user_id)
+
+    return _delete_auth_user
 
 
 async def get_family_role(gateway: SupabaseGateway, family_id: str, user_id: str) -> str | None:

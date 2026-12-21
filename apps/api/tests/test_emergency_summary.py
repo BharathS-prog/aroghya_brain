@@ -265,7 +265,13 @@ def test_emergency_endpoint_access_rules(api_app, client, fake_gateway):
     assert unauthenticated.status_code == 401
     assert unauthenticated.json()["error"]["code"] == "AUTH_ERROR"
 
-    created = client.post(base, headers=auth_header(EDITOR_ID))
+    # Linking is owner-only now (RLS and route agree): editors get 403.
+    editor_create = client.post(base, headers=auth_header(EDITOR_ID))
+    assert editor_create.status_code == 403
+    assert editor_create.json()["error"]["code"] == "FORBIDDEN"
+    assert fake_gateway.tables.get("emergency_share_links", []) == []
+
+    created = client.post(base, headers=auth_header(OWNER_ID))
     assert created.status_code == 201, created.text
 
     editor_revoke = client.delete(base, headers=auth_header(EDITOR_ID))

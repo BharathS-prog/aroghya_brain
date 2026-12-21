@@ -4,9 +4,10 @@ from __future__ import annotations
 
 import hashlib
 import logging
+import math
 from datetime import date
 from pathlib import PurePath
-from typing import Annotated
+from typing import Annotated, Any
 from uuid import UUID
 
 from fastapi import (
@@ -20,6 +21,8 @@ from fastapi import (
     status,
 )
 
+from ..agents.guidance import member_age_on
+from ..agents.lab_expert import classify_with_rule, get_range_table, select_range
 from ..agents.state import ExtractionResponse
 from ..config import Settings
 from ..deps import (
@@ -39,8 +42,13 @@ from ..llm.router import LLMRouter
 from ..rate_limit import get_upload_rate_limit, limiter
 from ..schemas import (
     DocType,
+    DocumentExtractionOut,
     DocumentOut,
+    ExtractionReviewRequest,
+    ExtractionReviewResponse,
+    LabResultOut,
     Language,
+    MedicationOut,
     SignedUrlResponse,
 )
 from ..services.documents import process_document_ocr, resolve_upload_type
@@ -51,9 +59,64 @@ from ..supabase import SupabaseGateway
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/documents", tags=["documents"])
+family_router = APIRouter(prefix="/families", tags=["documents"])
 
 CurrentUser = Annotated[AuthUser, Depends(get_current_user)]
 Gateway = Annotated[SupabaseGateway, Depends(get_supabase)]
+
+ALLOWED_LAB_FLAGS = {
+    "low",
+    "normal",
+    "borderline",
+    "high",
+    "critical",
+    "critical_low",
+    "critical_high",
+    "unknown",
+}
+
+
+def _float_or_none(value: Any) -> float | None:
+    if value is None or isinstance(value, bool):
+        return None
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+    return number if math.isfinite(number) else None
+
+
+async def _load_document(
+    gateway: SupabaseGateway,
+    user: AuthUser,
+    document_id: UUID,
+    *,
+    write: bool = False,
+) -> dict[str, Any]:
+    rows = await gateway.select("documents", columns="*", eq={"id": str(document_id)}, limit=1)
+    if not rows:
+        raise NotFoundError("Document not found.")
+    document = rows[0]
+    await require_family_role(gateway, user, str(document["family_id"]), write=write)
+    return document
+
+
+async def _document_rows(
+    gateway: SupabaseGateway, document: dict[str, Any]
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    scope = {
+        "document_id": str(document["id"]),
+        "family_id": str(document["family_id"]),
+        "member_id": str(document["member_id"]),
+    }
+    lab_rows = await gateway.select("lab_results", columns="*", eq=scope, order="created_at.asc")
+    med_rows = await gateway.select("medications", columns="*", eq=scope, order="created_at.asc")
+    return lab_rows, med_rows
+
+
+def _all_confirmed(lab_rows: list[dict[str, Any]], med_rows: list[dict[str, Any]]) -> bool:
+    rows = [*lab_rows, *med_rows]
+    return bool(rows) and all(bool(row.get("confirmed_by_user")) for row in rows)
 
 
 async def _find_duplicate(gateway: SupabaseGateway, member_id: str, file_hash: str) -> dict | None:
@@ -232,6 +295,222 @@ async def extract_document(
     if not members:
         raise NotFoundError("Family member not found.")
 
-    router: LLMRouter | None = getattr(request.app.state, "llm_router", None)
-    service = ExtractionService(settings, router or LLMRouter(settings), gateway)
+    llm_router: LLMRouter | None = getattr(request.app.state, "llm_router", None)
+    service = ExtractionService(settings, llm_router or LLMRouter(settings), gateway)
     return await service.extract_document(document, members[0])
+
+
+@router.get("/{document_id}", response_model=DocumentOut)
+async def get_document(
+    document_id: UUID,
+    user: CurrentUser,
+    gateway: Gateway,
+) -> DocumentOut:
+    """Read one document (any family member)."""
+    document = await _load_document(gateway, user, document_id)
+    return DocumentOut.model_validate(document)
+
+
+@router.get("/{document_id}/extraction", response_model=DocumentExtractionOut)
+async def get_document_extraction(
+    document_id: UUID,
+    user: CurrentUser,
+    gateway: Gateway,
+) -> DocumentExtractionOut:
+    """Read one document with its extracted lab values and medicines."""
+    document = await _load_document(gateway, user, document_id)
+    lab_rows, med_rows = await _document_rows(gateway, document)
+    return DocumentExtractionOut(
+        document=DocumentOut.model_validate(document),
+        lab_results=[LabResultOut.model_validate(row) for row in lab_rows],
+        medications=[MedicationOut.model_validate(row) for row in med_rows],
+        all_confirmed=_all_confirmed(lab_rows, med_rows),
+    )
+
+
+@router.patch("/{document_id}/extraction", response_model=ExtractionReviewResponse)
+async def review_document_extraction(
+    document_id: UUID,
+    payload: ExtractionReviewRequest,
+    user: CurrentUser,
+    gateway: Gateway,
+) -> ExtractionReviewResponse:
+    """Edit extracted lab values and medicines, and confirm all rows.
+
+    Edits run through the ``review_document_extraction`` SQL function so the
+    update and the confirm step happen in one transaction. When a test name
+    and numeric value match ``lab_ranges.json``, the flag is recomputed for
+    the member's age and gender instead of trusting the edited text.
+    """
+    document = await _load_document(gateway, user, document_id, write=True)
+    family_id = str(document["family_id"])
+    member_id = str(document["member_id"])
+    document_key = str(document["id"])
+
+    members = await gateway.select(
+        "family_members",
+        columns="*",
+        eq={"id": member_id, "family_id": family_id},
+        limit=1,
+    )
+    if not members:
+        raise NotFoundError("Family member not found.")
+    member = members[0]
+    age = member_age_on(member.get("date_of_birth"))
+    gender = member.get("gender")
+    table = get_range_table()
+
+    current_labs, current_meds = await _document_rows(gateway, document)
+    labs_by_id = {str(row["id"]): row for row in current_labs}
+    meds_by_id = {str(row["id"]): row for row in current_meds}
+
+    lab_payload: list[dict[str, Any]] = []
+    seen_labs: set[str] = set()
+    for edit in payload.lab_results:
+        if edit.id in seen_labs:
+            raise ValidationAppError("Duplicate lab result id in the request.")
+        seen_labs.add(edit.id)
+        existing = labs_by_id.get(edit.id)
+        if existing is None:
+            raise NotFoundError("Lab result not found in this document.")
+        merged: dict[str, Any] = {
+            "id": edit.id,
+            "test_name": existing.get("test_name"),
+            "test_code": existing.get("test_code"),
+            "value_numeric": _float_or_none(existing.get("value_numeric")),
+            "value_text": existing.get("value_text"),
+            "unit": existing.get("unit"),
+            "reference_low": _float_or_none(existing.get("reference_low")),
+            "reference_high": _float_or_none(existing.get("reference_high")),
+            "reference_text": existing.get("reference_text"),
+            "flag": str(existing.get("flag") or "unknown"),
+            "measured_at": existing.get("measured_at"),
+        }
+        merged.update(edit.model_dump(exclude_unset=True, exclude={"id"}, mode="json"))
+        test_name = str(merged.get("test_name") or "").strip()
+        if not test_name:
+            raise ValidationAppError("test_name cannot be empty.")
+        merged["test_name"] = test_name[:160]
+        value_numeric = _float_or_none(merged.get("value_numeric"))
+        value_text = str(merged.get("value_text") or "").strip() or None
+        if value_numeric is None and value_text is None:
+            raise ValidationAppError("A lab value needs value_numeric or value_text.")
+        merged["value_numeric"] = value_numeric
+        merged["value_text"] = value_text
+        number = value_numeric
+        if number is None and value_text:
+            number = _float_or_none(value_text.replace(",", ""))
+        flag = str(merged.get("flag") or "unknown")
+        test = table.match(test_name)
+        if test is not None and number is not None:
+            rule = select_range(test, age=age, gender=gender)
+            if rule is not None:
+                flag = classify_with_rule(float(number), rule)
+        merged["flag"] = flag if flag in ALLOWED_LAB_FLAGS else "unknown"
+        measured = merged.get("measured_at")
+        merged["measured_at"] = str(measured)[:10] if measured else None
+        lab_payload.append(merged)
+
+    med_payload: list[dict[str, Any]] = []
+    seen_meds: set[str] = set()
+    for edit in payload.medications:
+        if edit.id in seen_meds:
+            raise ValidationAppError("Duplicate medicine id in the request.")
+        seen_meds.add(edit.id)
+        existing = meds_by_id.get(edit.id)
+        if existing is None:
+            raise NotFoundError("Medicine not found in this document.")
+        merged = {
+            "id": edit.id,
+            "name": existing.get("name"),
+            "dosage": existing.get("dosage"),
+            "frequency": existing.get("frequency"),
+            "route": existing.get("route") or "oral",
+            "purpose": existing.get("purpose"),
+            "prescriber": existing.get("prescriber"),
+            "start_date": existing.get("start_date"),
+            "end_date": existing.get("end_date"),
+            "is_active": existing.get("is_active", True),
+        }
+        merged.update(edit.model_dump(exclude_unset=True, exclude={"id"}, mode="json"))
+        name = str(merged.get("name") or "").strip()
+        if not name:
+            raise ValidationAppError("Medicine name cannot be empty.")
+        merged["name"] = name[:160]
+        merged["route"] = (str(merged.get("route") or "").strip() or "oral")[:40]
+        if merged.get("is_active") is None:
+            raise ValidationAppError("is_active cannot be null.")
+        merged["is_active"] = bool(merged.get("is_active"))
+        for field_name, max_len in (
+            ("dosage", 120),
+            ("frequency", 200),
+            ("purpose", 200),
+            ("prescriber", 160),
+        ):
+            raw = merged.get(field_name)
+            text = str(raw).strip() if raw is not None else ""
+            merged[field_name] = text[:max_len] or None
+        for field_name in ("start_date", "end_date"):
+            raw = merged.get(field_name)
+            merged[field_name] = str(raw)[:10] if raw else None
+        if (
+            merged["start_date"]
+            and merged["end_date"]
+            and merged["end_date"] < merged["start_date"]
+        ):
+            raise ValidationAppError("end_date cannot be before start_date.")
+        med_payload.append(merged)
+
+    rpc_result = await gateway.rpc(
+        "review_document_extraction",
+        {
+            "p_family_id": family_id,
+            "p_member_id": member_id,
+            "p_document_id": document_key,
+            "p_lab_results": lab_payload,
+            "p_medications": med_payload,
+            "p_confirm": bool(payload.confirm),
+        },
+    )
+    if isinstance(rpc_result, list):
+        rpc_result = rpc_result[0] if rpc_result else {}
+    counts = rpc_result if isinstance(rpc_result, dict) else {}
+
+    refreshed = await gateway.select("documents", columns="*", eq={"id": document_key}, limit=1)
+    current_document = refreshed[0] if refreshed else document
+    lab_rows, med_rows = await _document_rows(gateway, current_document)
+    return ExtractionReviewResponse(
+        document=DocumentOut.model_validate(current_document),
+        lab_results=[LabResultOut.model_validate(row) for row in lab_rows],
+        medications=[MedicationOut.model_validate(row) for row in med_rows],
+        updated_lab_results=int(counts.get("lab_results", len(lab_payload)) or 0),
+        updated_medications=int(counts.get("medications", len(med_payload)) or 0),
+        confirmed=bool(counts.get("confirmed", payload.confirm)),
+        all_confirmed=_all_confirmed(lab_rows, med_rows),
+    )
+
+
+@family_router.get("/{family_id}/members/{member_id}/documents", response_model=list[DocumentOut])
+async def list_member_documents(
+    family_id: UUID,
+    member_id: UUID,
+    user: CurrentUser,
+    gateway: Gateway,
+) -> list[DocumentOut]:
+    """List documents for one family member (newest first)."""
+    await require_family_role(gateway, user, str(family_id))
+    member_rows = await gateway.select(
+        "family_members",
+        columns="id",
+        eq={"id": str(member_id), "family_id": str(family_id)},
+        limit=1,
+    )
+    if not member_rows:
+        raise NotFoundError("Family member not found.")
+    rows = await gateway.select(
+        "documents",
+        columns="*",
+        eq={"family_id": str(family_id), "member_id": str(member_id)},
+        order="created_at.desc",
+    )
+    return [DocumentOut.model_validate(row) for row in rows]

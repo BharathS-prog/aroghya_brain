@@ -29,7 +29,7 @@ from ..deps import (
     require_family_role,
 )
 from ..errors import NotFoundError
-from ..schemas import CarePlanRequest
+from ..schemas import CarePlanRequest, ReminderOut
 from ..services.embeddings import LocalEmbeddings
 from ..services.emergency_summary import (
     EmergencySummaryService,
@@ -186,6 +186,25 @@ async def create_member_care_plan(
     )
 
 
+@router.get("/{family_id}/members/{member_id}/reminders", response_model=list[ReminderOut])
+async def list_member_reminders(
+    family_id: UUID,
+    member_id: UUID,
+    user: CurrentUser,
+    gateway: Gateway,
+) -> list[ReminderOut]:
+    """List reminder rows for one member (read-only)."""
+    await require_family_role(gateway, user, str(family_id))
+    await _require_member(gateway, str(family_id), str(member_id))
+    rows = await gateway.select(
+        "reminders",
+        columns="*",
+        eq={"family_id": str(family_id), "member_id": str(member_id)},
+        order="created_at.asc",
+    )
+    return [ReminderOut.model_validate(row) for row in rows]
+
+
 @router.post(
     "/{family_id}/members/{member_id}/emergency-summary",
     response_model=EmergencySummaryCreateResponse,
@@ -199,8 +218,12 @@ async def create_emergency_summary(
     gateway: Gateway,
     ttl_hours: Annotated[int | None, Query(ge=1, le=720)] = None,
 ) -> EmergencySummaryCreateResponse:
-    """Create a one-page emergency summary with a QR code and expiring link."""
-    await require_family_role(gateway, user, str(family_id), write=True)
+    """Create a one-page emergency summary with a QR code and expiring link.
+
+    Only a family owner can create a link, matching the owner-only RLS
+    policy on ``emergency_share_links``.
+    """
+    await require_family_role(gateway, user, str(family_id), owner=True)
     member = await _require_member(gateway, str(family_id), str(member_id))
     medications = await _member_medications(gateway, str(family_id), str(member_id))
     service = EmergencySummaryService(gateway, request.app.state.settings)

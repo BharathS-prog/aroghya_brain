@@ -42,6 +42,45 @@ def build_gateway(
     return SupabaseGateway(settings, token, transport=transport)
 
 
+async def delete_auth_user(
+    settings: Settings,
+    user_id: str,
+    *,
+    transport: httpx.AsyncBaseTransport | None = None,
+) -> None:
+    """Delete one Supabase Auth user with the server-side service role key.
+
+    A 404 response counts as success so repeated delete calls are safe.
+    """
+    if not settings.supabase_service_configured:
+        raise SupabaseNotConfiguredError(
+            "Account deletion needs SUPABASE_SERVICE_ROLE_KEY on the API server."
+        )
+    base_url = settings.supabase_url.rstrip("/")
+    safe_user_id = quote(user_id, safe="")
+    headers = {
+        "apikey": settings.supabase_service_role_key,
+        "Authorization": f"Bearer {settings.supabase_service_role_key}",
+    }
+    try:
+        async with httpx.AsyncClient(
+            timeout=settings.supabase_timeout_seconds,
+            transport=transport,
+        ) as client:
+            response = await client.delete(
+                f"{base_url}/auth/v1/admin/users/{safe_user_id}",
+                headers=headers,
+            )
+    except httpx.HTTPError as exc:
+        raise DatabaseError(f"Supabase auth request failed: {exc}") from exc
+    if response.status_code in {200, 204, 404}:
+        return
+    raise DatabaseError(
+        f"Supabase auth delete returned {response.status_code}: {response.text[:300]}",
+        upstream_status=response.status_code,
+    )
+
+
 class SupabaseGateway:
     """Async PostgREST and Storage client for one user token."""
 

@@ -104,6 +104,8 @@ class MemberCreate(_RequestModel):
     allergies: list[str] = Field(default_factory=list)
     family_history: list[str] = Field(default_factory=list)
     preferred_language: PrimaryLanguage = "en"
+    emergency_contact_name: str | None = Field(default=None, max_length=120)
+    emergency_contact_phone: str | None = Field(default=None, max_length=40)
 
     @field_validator("display_name")
     @classmethod
@@ -113,9 +115,9 @@ class MemberCreate(_RequestModel):
             raise ValueError("Display name cannot be empty.")
         return cleaned
 
-    @field_validator("nickname")
+    @field_validator("nickname", "emergency_contact_name", "emergency_contact_phone")
     @classmethod
-    def _strip_nickname(cls, value: str | None) -> str | None:
+    def _strip_optional_text(cls, value: str | None) -> str | None:
         if value is None:
             return None
         cleaned = value.strip()
@@ -135,6 +137,8 @@ class MemberUpdate(_RequestModel):
     allergies: list[str] | None = None
     family_history: list[str] | None = None
     preferred_language: PrimaryLanguage | None = None
+    emergency_contact_name: str | None = Field(default=None, max_length=120)
+    emergency_contact_phone: str | None = Field(default=None, max_length=40)
 
     @field_validator("display_name")
     @classmethod
@@ -146,9 +150,9 @@ class MemberUpdate(_RequestModel):
             raise ValueError("Display name cannot be empty.")
         return cleaned
 
-    @field_validator("nickname")
+    @field_validator("nickname", "emergency_contact_name", "emergency_contact_phone")
     @classmethod
-    def _strip_nickname(cls, value: str | None) -> str | None:
+    def _strip_optional_text(cls, value: str | None) -> str | None:
         if value is None:
             return None
         cleaned = value.strip()
@@ -188,6 +192,8 @@ class MemberOut(_ResponseModel):
     allergies: list[str] = Field(default_factory=list)
     family_history: list[str] = Field(default_factory=list)
     preferred_language: str = "en"
+    emergency_contact_name: str | None = None
+    emergency_contact_phone: str | None = None
     created_at: datetime | None = None
     updated_at: datetime | None = None
 
@@ -230,3 +236,150 @@ class SignedUrlResponse(BaseModel):
 class CarePlanRequest(_RequestModel):
     language: PrimaryLanguage | None = None
     create_reminders: bool = True
+
+
+# ---------------------------------------------------------------------------
+# Extraction review and Phase 6 helpers
+# ---------------------------------------------------------------------------
+LabFlag = Literal[
+    "low",
+    "normal",
+    "borderline",
+    "high",
+    "critical",
+    "critical_low",
+    "critical_high",
+    "unknown",
+]
+
+
+class LabResultOut(_ResponseModel):
+    id: str
+    family_id: str
+    member_id: str
+    document_id: str | None = None
+    test_name: str
+    test_code: str | None = None
+    value_numeric: float | None = None
+    value_text: str | None = None
+    unit: str | None = None
+    reference_low: float | None = None
+    reference_high: float | None = None
+    reference_text: str | None = None
+    flag: str = "unknown"
+    measured_at: date | None = None
+    confirmed_by_user: bool = False
+    created_at: datetime | None = None
+    updated_at: datetime | None = None
+
+
+class MedicationOut(_ResponseModel):
+    id: str
+    family_id: str
+    member_id: str
+    document_id: str | None = None
+    name: str
+    dosage: str | None = None
+    frequency: str | None = None
+    route: str = "oral"
+    purpose: str | None = None
+    prescriber: str | None = None
+    start_date: date | None = None
+    end_date: date | None = None
+    is_active: bool = True
+    confirmed_by_user: bool = False
+    created_at: datetime | None = None
+    updated_at: datetime | None = None
+
+
+class DocumentExtractionOut(_ResponseModel):
+    """One document with its extracted lab values and medicines."""
+
+    document: DocumentOut
+    lab_results: list[LabResultOut] = Field(default_factory=list)
+    medications: list[MedicationOut] = Field(default_factory=list)
+    all_confirmed: bool = False
+
+
+class LabResultEdit(_RequestModel):
+    id: str = Field(min_length=1, max_length=64)
+    test_name: str | None = Field(default=None, min_length=1, max_length=160)
+    test_code: str | None = Field(default=None, max_length=32)
+    value_numeric: float | None = None
+    value_text: str | None = Field(default=None, max_length=120)
+    unit: str | None = Field(default=None, max_length=40)
+    reference_low: float | None = None
+    reference_high: float | None = None
+    reference_text: str | None = Field(default=None, max_length=120)
+    measured_at: date | None = None
+
+    @model_validator(mode="after")
+    def _check_edit(self) -> LabResultEdit:
+        if not (self.model_fields_set - {"id"}):
+            raise ValueError("Provide at least one field to edit.")
+        if "test_name" in self.model_fields_set and self.test_name is None:
+            raise ValueError("test_name cannot be null.")
+        return self
+
+
+class MedicationEdit(_RequestModel):
+    id: str = Field(min_length=1, max_length=64)
+    name: str | None = Field(default=None, min_length=1, max_length=160)
+    dosage: str | None = Field(default=None, max_length=120)
+    frequency: str | None = Field(default=None, max_length=200)
+    route: str | None = Field(default=None, max_length=40)
+    purpose: str | None = Field(default=None, max_length=200)
+    prescriber: str | None = Field(default=None, max_length=160)
+    start_date: date | None = None
+    end_date: date | None = None
+    is_active: bool | None = None
+
+    @model_validator(mode="after")
+    def _check_edit(self) -> MedicationEdit:
+        if not (self.model_fields_set - {"id"}):
+            raise ValueError("Provide at least one field to edit.")
+        if "name" in self.model_fields_set and self.name is None:
+            raise ValueError("name cannot be null.")
+        if "is_active" in self.model_fields_set and self.is_active is None:
+            raise ValueError("is_active cannot be null.")
+        return self
+
+
+class ExtractionReviewRequest(_RequestModel):
+    confirm: bool = False
+    lab_results: list[LabResultEdit] = Field(default_factory=list)
+    medications: list[MedicationEdit] = Field(default_factory=list)
+
+
+class ExtractionReviewResponse(_ResponseModel):
+    document: DocumentOut
+    lab_results: list[LabResultOut] = Field(default_factory=list)
+    medications: list[MedicationOut] = Field(default_factory=list)
+    updated_lab_results: int = 0
+    updated_medications: int = 0
+    confirmed: bool = False
+    all_confirmed: bool = False
+
+
+class ReminderOut(_ResponseModel):
+    id: str
+    family_id: str
+    member_id: str
+    title: str
+    reminder_type: str = "custom"
+    schedule_cron: str
+    schedule_description: str | None = None
+    channel: str = "telegram"
+    next_run_at: datetime | None = None
+    last_run_at: datetime | None = None
+    is_active: bool = True
+    created_at: datetime | None = None
+    updated_at: datetime | None = None
+
+
+class AccountDeleteResponse(_ResponseModel):
+    deleted: bool = True
+    user_id: str
+    deleted_families: int = 0
+    removed_memberships: int = 0
+    auth_user_deleted: bool = True

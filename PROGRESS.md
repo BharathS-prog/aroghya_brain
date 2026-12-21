@@ -638,6 +638,128 @@ Next live checks (when Supabase secrets are saved):
 
 ---
 
+## Phase 6 — Family dashboard (COMPLETE, code + local checks; live check pending)
+
+Note: this Phase 6 slice is the user-supplied family dashboard scope. It was
+built without live Supabase verification because no Supabase secrets are saved
+in this workspace yet. Live login, the seed-family flow in a real browser and
+the live migration runs are still pending (see the end of this section).
+
+### Backend changes for Phase 6
+
+- [x] Emergency-link RLS tightened in `supabase/migrations/006_phase5_trends.sql`
+      (edited in place): insert needs `is_family_owner(family_id)` and
+      `created_by = auth.uid()`, update needs the owner, no delete policy, and
+      the old member-level create policies are dropped. The API endpoint
+      `POST .../emergency-summary` now requires the owner; editors get 403.
+- [x] Member API schemas gain `emergency_contact_name` and
+      `emergency_contact_phone`.
+- [x] `supabase/migrations/007_phase6_review.sql`: `review_document_extraction`
+      RPC (`SECURITY INVOKER`) validates that every row belongs to the document,
+      family and member, applies edits, and when `p_confirm` is true sets
+      `confirmed_by_user = true` on all rows of the document and the document
+      status to `reviewed`. Granted to `authenticated` and `service_role`.
+- [x] New endpoints: `GET /api/v1/documents/{id}`,
+      `GET /api/v1/documents/{id}/extraction`,
+      `PATCH /api/v1/documents/{id}/extraction` (edit and confirm through the
+      RPC; flags are recomputed from `lab_ranges.json` for age and gender and
+      cannot be set by the client),
+      `GET /api/v1/families/{fid}/members/{mid}/documents`,
+      `GET /api/v1/families/{fid}/members/{mid}/reminders`,
+      `GET /api/v1/me/export`, and `DELETE /api/v1/me`.
+- [x] `DELETE /api/v1/me` removes owned families, other memberships and
+      `family_members.user_id` links, then deletes the Auth user with the
+      service-role admin API. It returns 503 `SUPABASE_NOT_CONFIGURED` when
+      `SUPABASE_SERVICE_ROLE_KEY` is missing on the API server.
+
+### Frontend completed tasks (`apps/web`)
+
+- [x] Stack: React 18, TypeScript, Vite, Tailwind CSS, React Router, TanStack
+      Query, Recharts, Supabase JS (auth only) and i18next (English and Tamil).
+- [x] i18n: `src/i18n/en.ts`, `src/i18n/ta.ts`, `src/i18n/index.ts`. Noto Sans
+      Tamil is bundled from `@fontsource/noto-sans-tamil`; no external fonts or
+      analytics. Only the language choice is kept in `localStorage`
+      (`arogya.lang`).
+- [x] Auth: Supabase session stays in `sessionStorage` (never `localStorage`),
+      consent flag and selected family ID are in `sessionStorage`, API token
+      comes from the current session. API error envelope messages are shown to
+      the user. Every flag shows a citation and the line "This is guidance, not
+      a diagnosis. Please talk to your doctor."
+- [x] Pages: Login and Signup with a consent screen (purpose, data stored,
+      delete account); Family home with member cards (age, conditions, latest
+      flags, EN/TA toggle); Upload (drag-drop or camera, type and size checks,
+      progress, statuses, `DUPLICATE_DOCUMENT` link to the existing report);
+      Review beside the original file (low confidence highlighted, edit and
+      confirm sets `confirmed_by_user=true`); Trends (one Recharts line chart
+      per test, shaded normal range, direction badge, "not enough history");
+      Medicine safety (severity matrix with colour plus text and symbol,
+      citation popover, cost-saving labelled "approximate"); Care plan
+      (explanation, copy and print questions, reminders); Emergency summary
+      (generate, revoke, QR, expiry; owner only); Settings (language, export
+      data, delete data).
+- [x] Shared UI includes loading, empty and error states, keyboard focus
+      styles, and a mobile-first layout.
+- [x] Tests: Vitest + React Testing Library in `src/pages/*.test.tsx` and
+      `src/lib/api.test.ts` (upload states, unsupported type, duplicate
+      handling, confirm flow, trend empty state, medicine safety labels and
+      guidance line, API error envelope). Playwright smoke test in
+      `e2e/phase6-smoke.spec.ts` at 390x844: login, consent, upload a sample,
+      review and confirm, view trend with chart and guidance line.
+- [x] Config: `eslint.config.js`, `vitest.config.ts`, `playwright.config.ts`,
+      `package.json` scripts (`typecheck`, `lint`, `test`, `test:e2e`),
+      `.env.example`, `docker-compose.yml` web environment, and the API
+      `RAG_SIMILARITY_THRESHOLD` default in `docker-compose.yml` now matches
+      0.84.
+
+### Phase 6 validation (2026-12-21)
+
+| Check | Result |
+|-------|--------|
+| `black --check .` in `apps/api` | Pass: 74 files unchanged |
+| `ruff check .` in `apps/api` | Pass |
+| `pytest -q` in `apps/api` | Pass: 214 tests (201 previous + 13 new in `tests/test_phase6_backend.py`) |
+| `pglast` parse | Pass: `006` 35 statements, `007` 3 statements, seed 17 statements |
+| Emergency link access | Pass: owner create/revoke allowed; editor create/revoke 403 |
+| Extraction review | Pass: edits saved, confirm sets all rows `confirmed_by_user=true` and status `reviewed`; bad rows and duplicate ids 422; outsider 404 |
+| Account export and delete | Pass: export returns own data; delete removes families, memberships and user links and calls Auth admin delete; missing service-role key gives 503 |
+| `npm run typecheck` in `apps/web` | Pass |
+| `npm run build` in `apps/web` | Pass (Vite build; chunk size warning only) |
+| `npm run lint` in `apps/web` | Pass: 0 errors, 5 `react-refresh/only-export-components` warnings |
+| `npm test` in `apps/web` | Pass: 14 tests in 5 files |
+| `npm run test:e2e` in `apps/web` | Pass: 1 test, Chromium phone profile 390x844, mocked Auth and API |
+
+Not checked here:
+
+- Live Supabase run of migrations `006` and `007` and the seed. `006` was
+  edited in place, so an existing database needs the changed policies re-applied
+  (or a fresh migration run).
+- Real sign-in with Supabase Auth and the seed-family flow in a browser on a
+  phone-size screen. The Playwright test mocks Supabase Auth and the API.
+- Live `DELETE /api/v1/me` against Supabase Auth with a real
+  `SUPABASE_SERVICE_ROLE_KEY`.
+- Visual review of Tamil text, 360px layout and chart rendering. The only
+  layout check is an automated no-horizontal-overflow check at 390px in the
+  smoke test.
+- Docker build of the web image with the new dependencies.
+
+Note on the Playwright run in this VM: Chromium needed system libraries that
+were not installed (`libglib-2.0.so.0` and others) and root was not available,
+so the libraries were extracted to a temporary folder and passed through
+`LD_LIBRARY_PATH` for the test run only. Nothing outside the repo is needed on
+a normal machine after `npx playwright install --with-deps chromium`.
+
+Next live checks (when Supabase secrets are saved):
+
+1. Apply migrations `006` and `007`, then re-run `supabase/seed.sql`.
+2. Set `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` and `VITE_API_URL` for
+   `apps/web`, then start the web and API servers.
+3. Sign in as `demo@arogyabrain.local`, accept consent, check the family home,
+   upload a sample report, review and confirm values, and open Trends.
+4. Generate and revoke an emergency link as the owner; confirm an editor gets
+   403. Try export and delete account on a test account.
+
+---
+
 ## Earlier Phase 2 build — AI engine core (COMPLETE, kept)
 
 Status: OCR ingestion, local embeddings, Supabase persistence and memory
@@ -783,7 +905,7 @@ RLS rules:
 | 4 | Debate council, adversarial rounds, mandatory safety critic, confidence scoring | Not started |
 | 5 | Foresight what-if simulator and Digital Twin snapshot API | Not started |
 | 6 | Notifier: reminder scheduler, Telegram/email delivery, wearable webhooks | Not started |
-| 7 | Web dashboard: auth, real family data, upload, twin views with Recharts | Not started |
+| 7 | Web dashboard: auth, real family data, upload, trend views with Recharts | Done as the supplied Phase 6 scope (login, family home, upload, review, trends, medicine safety, care plan, emergency summary, settings); agent debate viewer and voice not started |
 | 8 | Live agent debate viewer (SSE), Tamil/English voice in and out | Not started |
 | 9 | End-to-end demo with the seed family and the three sample reports | Not started |
 | 10 | Hardening: tests, rate limits, observability, deployment guide | Not started |

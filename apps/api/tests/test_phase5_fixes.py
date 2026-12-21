@@ -116,6 +116,10 @@ def test_migration_006_filters_confirmed_rows_and_adds_public_rpc():
     assert "create table if not exists public.emergency_access_logs" in sql
     assert "create or replace function public.get_emergency_summary" in sql
     assert "security definer" in sql.lower()
+    assert "create policy emergency_share_links_insert_owner" in sql
+    assert "create policy emergency_share_links_update_owner" in sql
+    assert "create policy emergency_share_links_insert_member" not in sql
+    assert "create policy emergency_share_links_update_member" not in sql
 
 
 def test_seed_has_hba1c_history_and_emergency_contacts():

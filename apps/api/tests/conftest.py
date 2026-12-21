@@ -13,7 +13,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.config import Settings
-from app.deps import get_public_gateway, get_supabase
+from app.deps import get_auth_admin, get_public_gateway, get_supabase
 from app.errors import DatabaseError, StorageError
 from app.llm.base import LLMProviderError, parse_json_output
 from app.llm.router import LLMRouter
@@ -146,6 +146,7 @@ class FakeSupabaseGateway:
         self.signed_url_requests: list[tuple[str, str, int]] = []
         self.deleted_objects: list[tuple[str, str]] = []
         self.rpc_calls: list[tuple[str, dict[str, Any]]] = []
+        self.deleted_auth_users: list[str] = []
 
     def add(self, table: str, **row: Any) -> dict[str, Any]:
         data = dict(row)
@@ -282,6 +283,8 @@ class FakeSupabaseGateway:
             return scored[:limit]
         if function == "get_emergency_summary":
             return self._get_emergency_summary(params)
+        if function == "review_document_extraction":
+            return self._review_document_extraction(params)
         if function != "save_document_extraction":
             raise _DatabaseError(f"Unknown RPC function: {function}")
         family_id = params.get("p_family_id")
@@ -370,6 +373,129 @@ class FakeSupabaseGateway:
                 confirmed_by_user=False,
             )
         return {"lab_results": len(lab_rows), "medications": len(medicine_rows)}
+
+    def _review_document_extraction(self, params: dict[str, Any]) -> dict[str, Any]:
+        family_id = params.get("p_family_id")
+        member_id = params.get("p_member_id")
+        document_id = params.get("p_document_id")
+        document = next(
+            (
+                row
+                for row in self.tables.get("documents", [])
+                if row.get("id") == document_id
+                and row.get("family_id") == family_id
+                and row.get("member_id") == member_id
+            ),
+            None,
+        )
+        if document is None:
+            raise DatabaseError("document_not_found")
+        confirm = bool(params.get("p_confirm"))
+        lab_updates = params.get("p_lab_results") or []
+        med_updates = params.get("p_medications") or []
+        allowed_flags = {
+            "low",
+            "normal",
+            "borderline",
+            "high",
+            "critical",
+            "critical_low",
+            "critical_high",
+            "unknown",
+        }
+        lab_rows = {str(row.get("id")): row for row in self.tables.get("lab_results", [])}
+        med_rows = {str(row.get("id")): row for row in self.tables.get("medications", [])}
+        # Validate every row before writing any row (one transaction).
+        for item in lab_updates:
+            row = lab_rows.get(str(item.get("id")))
+            if (
+                row is None
+                or row.get("document_id") != document_id
+                or row.get("family_id") != family_id
+                or row.get("member_id") != member_id
+            ):
+                raise DatabaseError("lab_result_not_found")
+            if item.get("value_numeric") is None and not item.get("value_text"):
+                raise DatabaseError("lab_results_value_present")
+            if item.get("flag", "unknown") not in allowed_flags:
+                raise DatabaseError("lab_results_flag_check")
+            if not item.get("test_name"):
+                raise DatabaseError("lab_results_test_name_length")
+        for item in med_updates:
+            row = med_rows.get(str(item.get("id")))
+            if (
+                row is None
+                or row.get("document_id") != document_id
+                or row.get("family_id") != family_id
+                or row.get("member_id") != member_id
+            ):
+                raise DatabaseError("medication_not_found")
+            if not item.get("name"):
+                raise DatabaseError("medications_name_length")
+            start_date = item.get("start_date")
+            end_date = item.get("end_date")
+            if start_date and end_date and str(end_date) < str(start_date):
+                raise DatabaseError("medications_date_order")
+        lab_fields = (
+            "test_name",
+            "test_code",
+            "value_numeric",
+            "value_text",
+            "unit",
+            "reference_low",
+            "reference_high",
+            "reference_text",
+            "flag",
+            "measured_at",
+        )
+        med_fields = (
+            "name",
+            "dosage",
+            "frequency",
+            "route",
+            "purpose",
+            "prescriber",
+            "start_date",
+            "end_date",
+            "is_active",
+        )
+        for item in lab_updates:
+            row = lab_rows[str(item.get("id"))]
+            for field in lab_fields:
+                if field in item:
+                    row[field] = item[field]
+            row["flag"] = row.get("flag") or "unknown"
+            if confirm:
+                row["confirmed_by_user"] = True
+            row["updated_at"] = now_iso()
+        for item in med_updates:
+            row = med_rows[str(item.get("id"))]
+            for field in med_fields:
+                if field in item:
+                    row[field] = item[field]
+            row["route"] = row.get("route") or "oral"
+            if row.get("is_active") is None:
+                row["is_active"] = True
+            if confirm:
+                row["confirmed_by_user"] = True
+            row["updated_at"] = now_iso()
+        if confirm:
+            for table in ("lab_results", "medications"):
+                for row in self.tables.get(table, []):
+                    if (
+                        row.get("document_id") == document_id
+                        and row.get("family_id") == family_id
+                        and row.get("member_id") == member_id
+                    ):
+                        row["confirmed_by_user"] = True
+            document["status"] = "reviewed"
+            document["updated_at"] = now_iso()
+        return {
+            "lab_results": len(lab_updates),
+            "medications": len(med_updates),
+            "confirmed": confirm,
+            "document_status": document.get("status"),
+        }
 
     def _get_emergency_summary(self, params: dict[str, Any]) -> dict[str, Any] | None:
         token_hash = params.get("p_token_hash")
@@ -656,6 +782,11 @@ def api_app(test_settings, fake_gateway):
     application = create_app(test_settings)
     application.dependency_overrides[get_supabase] = lambda: fake_gateway
     application.dependency_overrides[get_public_gateway] = lambda: fake_gateway
+
+    async def _fake_admin_delete(user_id: str) -> None:
+        fake_gateway.deleted_auth_users.append(user_id)
+
+    application.dependency_overrides[get_auth_admin] = lambda: _fake_admin_delete
     return application
 
 

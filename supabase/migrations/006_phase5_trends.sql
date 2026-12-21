@@ -125,6 +125,8 @@ grant execute on function public.save_document_extraction(uuid, uuid, uuid, json
 -- ----------------------------------------------------------------------------
 -- 2. Emergency summary share links. Only the SHA-256 hash of the token is
 --    stored. The link expires and the owner can revoke it (revoked_at).
+--    RLS: family members may read link metadata; only a family owner can
+--    create or revoke (update) a link.
 -- ----------------------------------------------------------------------------
 create table if not exists public.emergency_share_links (
   id uuid primary key default gen_random_uuid(),
@@ -158,16 +160,24 @@ create policy emergency_share_links_select_member on public.emergency_share_link
   for select to authenticated
   using (public.is_family_member(family_id));
 
+-- Owner-only create. The creator must be the signed-in owner.
 drop policy if exists emergency_share_links_insert_member on public.emergency_share_links;
-create policy emergency_share_links_insert_member on public.emergency_share_links
+drop policy if exists emergency_share_links_insert_owner on public.emergency_share_links;
+create policy emergency_share_links_insert_owner on public.emergency_share_links
   for insert to authenticated
-  with check (public.is_family_member(family_id));
+  with check (
+    public.is_family_owner(family_id)
+    and created_by = auth.uid()
+  );
 
+-- Owner-only update (used to set revoked_at). No delete policy exists, so a
+-- link is revoked by update and never hard-deleted by a client.
 drop policy if exists emergency_share_links_update_member on public.emergency_share_links;
-create policy emergency_share_links_update_member on public.emergency_share_links
+drop policy if exists emergency_share_links_update_owner on public.emergency_share_links;
+create policy emergency_share_links_update_owner on public.emergency_share_links
   for update to authenticated
-  using (public.is_family_member(family_id))
-  with check (public.is_family_member(family_id));
+  using (public.is_family_owner(family_id))
+  with check (public.is_family_owner(family_id));
 
 revoke all on table public.emergency_share_links from public, anon;
 grant select, insert, update, delete on table public.emergency_share_links to authenticated;

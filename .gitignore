@@ -3,6 +3,11 @@
 .env.*
 !.env.example
 
+# Playwright
+test-results/
+playwright-report/
+blob-report/
+
 # Node
 node_modules/
 dist/
