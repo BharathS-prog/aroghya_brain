@@ -2,6 +2,8 @@
 title: Medicine cautions in older adults
 category: elder_caution
 source: Arogya Brain summary of geriatric prescribing notes and WHO medication safety guidance
+reviewed_by: ""
+reviewed_at: ""
 ---
 Older adults often have more than one long-term condition and take several medicines. Kidney and liver function can fall with age, so the usual adult dose may stay in the body longer. The risk of side effects, confusion, dizziness and falls can rise.
 

@@ -2,6 +2,8 @@
 title: TSH and thyroid lab reference note
 category: lab_reference
 source: Arogya Brain summary of American Thyroid Association guidance and Indian lab ranges
+reviewed_by: ""
+reviewed_at: ""
 ---
 TSH is a hormone from the pituitary gland that tells the thyroid to make thyroid hormone. When thyroid hormone is low, TSH usually rises. A high TSH suggests the thyroid may be working less than needed, called hypothyroidism. A low TSH can suggest the thyroid is working too much.
 

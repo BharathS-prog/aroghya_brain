@@ -81,6 +81,16 @@ export default function MedicineSafetyPage() {
         }
       />
 
+      {data.review_notice ? (
+        <div
+          role="note"
+          className="mb-4 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900"
+        >
+          {t("common.unreviewedNotice")}
+          {data.unreviewed_items?.length ? ` (${data.unreviewed_items.length})` : ""}
+        </div>
+      ) : null}
+
       <div className="mb-4">
         <GuidanceNote />
       </div>

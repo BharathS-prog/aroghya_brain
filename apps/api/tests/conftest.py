@@ -248,11 +248,11 @@ class FakeSupabaseGateway:
         if table == "families":
             for row in deleted:
                 family_id = row.get("id")
-                for child in ("family_users", "family_members"):
+                for child, child_rows in list(self.tables.items()):
+                    if child == "families":
+                        continue
                     self.tables[child] = [
-                        item
-                        for item in self.tables.get(child, [])
-                        if item.get("family_id") != family_id
+                        item for item in child_rows if item.get("family_id") != family_id
                     ]
         return deleted
 

@@ -4,93 +4,143 @@
   "rules": [
     {
       "id": "ibuprofen_amlodipine",
-      "pair": ["ibuprofen", "amlodipine"],
+      "pair": [
+        "ibuprofen",
+        "amlodipine"
+      ],
       "title": "Ibuprofen with amlodipine",
       "severity": "moderate",
       "mechanism": "NSAIDs such as ibuprofen can lower the blood-pressure effect of amlodipine and may add strain on the kidneys, especially with kidney disease or dehydration.",
       "when_to_ask_doctor": "These medicines may interact. Discuss with your doctor before taking ibuprofen with amlodipine.",
-      "rag_query": "ibuprofen NSAID amlodipine blood pressure kidney interaction"
+      "rag_query": "ibuprofen NSAID amlodipine blood pressure kidney interaction",
+      "reviewed_by": "",
+      "reviewed_at": ""
     },
     {
       "id": "ibuprofen_warfarin",
-      "pair": ["ibuprofen", "warfarin"],
+      "pair": [
+        "ibuprofen",
+        "warfarin"
+      ],
       "title": "Ibuprofen with warfarin",
       "severity": "high",
       "mechanism": "Ibuprofen can irritate the stomach lining and may increase bleeding risk when taken with warfarin.",
       "when_to_ask_doctor": "These medicines may interact and increase bleeding risk. Discuss with your doctor before using them together.",
-      "rag_query": "ibuprofen NSAID warfarin bleeding risk interaction"
+      "rag_query": "ibuprofen NSAID warfarin bleeding risk interaction",
+      "reviewed_by": "",
+      "reviewed_at": ""
     },
     {
       "id": "ibuprofen_lisinopril",
-      "pair": ["ibuprofen", "lisinopril"],
+      "pair": [
+        "ibuprofen",
+        "lisinopril"
+      ],
       "title": "Ibuprofen with lisinopril",
       "severity": "high",
       "mechanism": "NSAIDs such as ibuprofen can reduce the blood-pressure effect of lisinopril and may put extra stress on the kidneys.",
       "when_to_ask_doctor": "These medicines may interact and affect blood pressure or kidney function. Discuss with your doctor before using them together.",
-      "rag_query": "ibuprofen NSAID lisinopril ACE inhibitor blood pressure kidney interaction"
+      "rag_query": "ibuprofen NSAID lisinopril ACE inhibitor blood pressure kidney interaction",
+      "reviewed_by": "",
+      "reviewed_at": ""
     },
     {
       "id": "ibuprofen_aspirin",
-      "pair": ["ibuprofen", "aspirin"],
+      "pair": [
+        "ibuprofen",
+        "aspirin"
+      ],
       "title": "Ibuprofen with aspirin",
       "severity": "moderate",
       "mechanism": "Ibuprofen may reduce the heart-protective effect of low-dose aspirin and can add stomach irritation.",
       "when_to_ask_doctor": "These medicines may interact. Discuss with your doctor before taking ibuprofen with aspirin.",
-      "rag_query": "ibuprofen aspirin heart protection stomach bleeding interaction"
+      "rag_query": "ibuprofen aspirin heart protection stomach bleeding interaction",
+      "reviewed_by": "",
+      "reviewed_at": ""
     },
     {
       "id": "ibuprofen_metformin",
-      "pair": ["ibuprofen", "metformin"],
+      "pair": [
+        "ibuprofen",
+        "metformin"
+      ],
       "title": "Ibuprofen with metformin",
       "severity": "moderate",
       "mechanism": "NSAIDs such as ibuprofen can reduce kidney blood flow. Metformin is cleared by the kidneys, so dehydration or kidney strain may raise the risk of side effects.",
       "when_to_ask_doctor": "These medicines may interact, especially with kidney disease or dehydration. Discuss with your doctor before using them together.",
-      "rag_query": "ibuprofen NSAID metformin kidney function dehydration interaction"
+      "rag_query": "ibuprofen NSAID metformin kidney function dehydration interaction",
+      "reviewed_by": "",
+      "reviewed_at": ""
     },
     {
       "id": "levothyroxine_calcium",
-      "pair": ["levothyroxine", "calcium carbonate"],
+      "pair": [
+        "levothyroxine",
+        "calcium carbonate"
+      ],
       "title": "Levothyroxine with calcium",
       "severity": "moderate",
       "mechanism": "Calcium can bind levothyroxine in the gut and reduce how much thyroid medicine is absorbed.",
       "when_to_ask_doctor": "These medicines may interact and lower levothyroxine absorption. Ask your doctor or pharmacist about spacing the doses.",
-      "rag_query": "levothyroxine calcium carbonate absorption spacing interaction"
+      "rag_query": "levothyroxine calcium carbonate absorption spacing interaction",
+      "reviewed_by": "",
+      "reviewed_at": ""
     },
     {
       "id": "levothyroxine_iron",
-      "pair": ["levothyroxine", "ferrous sulfate"],
+      "pair": [
+        "levothyroxine",
+        "ferrous sulfate"
+      ],
       "title": "Levothyroxine with iron",
       "severity": "moderate",
       "mechanism": "Iron salts can bind levothyroxine in the gut and reduce how much thyroid medicine is absorbed.",
       "when_to_ask_doctor": "These medicines may interact and lower levothyroxine absorption. Ask your doctor or pharmacist about spacing the doses.",
-      "rag_query": "levothyroxine iron ferrous sulfate absorption spacing interaction"
+      "rag_query": "levothyroxine iron ferrous sulfate absorption spacing interaction",
+      "reviewed_by": "",
+      "reviewed_at": ""
     },
     {
       "id": "amlodipine_simvastatin",
-      "pair": ["amlodipine", "simvastatin"],
+      "pair": [
+        "amlodipine",
+        "simvastatin"
+      ],
       "title": "Amlodipine with simvastatin",
       "severity": "moderate",
       "mechanism": "Amlodipine can raise the level of simvastatin in the body, which may increase muscle side effects.",
       "when_to_ask_doctor": "These medicines may interact. Discuss with your doctor before using them together.",
-      "rag_query": "amlodipine simvastatin muscle side effects interaction"
+      "rag_query": "amlodipine simvastatin muscle side effects interaction",
+      "reviewed_by": "",
+      "reviewed_at": ""
     },
     {
       "id": "paracetamol_warfarin",
-      "pair": ["paracetamol", "warfarin"],
+      "pair": [
+        "paracetamol",
+        "warfarin"
+      ],
       "title": "Regular paracetamol with warfarin",
       "severity": "moderate",
       "mechanism": "Regular high-dose paracetamol can raise the blood-thinning effect of warfarin in some people.",
       "when_to_ask_doctor": "These medicines may interact with regular use. Discuss with your doctor before taking paracetamol often with warfarin.",
-      "rag_query": "paracetamol warfarin INR bleeding interaction"
+      "rag_query": "paracetamol warfarin INR bleeding interaction",
+      "reviewed_by": "",
+      "reviewed_at": ""
     },
     {
       "id": "metformin_cimetidine",
-      "pair": ["metformin", "cimetidine"],
+      "pair": [
+        "metformin",
+        "cimetidine"
+      ],
       "title": "Metformin with cimetidine",
       "severity": "moderate",
       "mechanism": "Cimetidine can reduce how the kidneys clear metformin, which may raise metformin levels in the body.",
       "when_to_ask_doctor": "These medicines may interact. Discuss with your doctor before using them together.",
-      "rag_query": "metformin cimetidine kidney clearance interaction"
+      "rag_query": "metformin cimetidine kidney clearance interaction",
+      "reviewed_by": "",
+      "reviewed_at": ""
     }
   ],
   "elder_cautions": [
@@ -118,7 +168,9 @@
       "severity": "high",
       "mechanism": "In older adults with reduced kidney function, NSAIDs such as ibuprofen can reduce kidney blood flow and may worsen kidney strain. They can also raise blood pressure and cause fluid retention.",
       "when_to_ask_doctor": "This medicine may be risky with kidney disease at this age. Discuss with your doctor before taking it.",
-      "rag_query": "NSAIDs ibuprofen chronic kidney disease older adults caution"
+      "rag_query": "NSAIDs ibuprofen chronic kidney disease older adults caution",
+      "reviewed_by": "",
+      "reviewed_at": ""
     },
     {
       "id": "nsaid_elder",
@@ -137,7 +189,9 @@
       "severity": "moderate",
       "mechanism": "In older adults, NSAIDs such as ibuprofen can raise the risk of stomach irritation or bleeding, kidney strain, fluid retention and a rise in blood pressure.",
       "when_to_ask_doctor": "This medicine may be risky at this age. Discuss with your doctor before taking it.",
-      "rag_query": "NSAIDs older adults risks stomach bleeding kidney fluid retention"
+      "rag_query": "NSAIDs older adults risks stomach bleeding kidney fluid retention",
+      "reviewed_by": "",
+      "reviewed_at": ""
     }
   ],
   "allergy_groups": [
@@ -145,7 +199,11 @@
       "id": "penicillin_allergy",
       "title": "Possible penicillin allergy conflict",
       "allergy": "penicillin",
-      "allergy_aliases": ["penicillin", "penicillins", "penicillin allergy"],
+      "allergy_aliases": [
+        "penicillin",
+        "penicillins",
+        "penicillin allergy"
+      ],
       "ingredients": [
         "amoxicillin",
         "ampicillin",
@@ -156,22 +214,40 @@
         "flucloxacillin"
       ],
       "severity": "high",
-      "when_to_ask_doctor": "This medicine may belong to the penicillin family. Discuss with your doctor or pharmacist before taking it."
+      "when_to_ask_doctor": "This medicine may belong to the penicillin family. Discuss with your doctor or pharmacist before taking it.",
+      "reviewed_by": "",
+      "reviewed_at": ""
     },
     {
       "id": "sulfa_allergy",
       "title": "Possible sulfa allergy conflict",
       "allergy": "sulfa_drugs",
-      "allergy_aliases": ["sulfa", "sulfa drugs", "sulfa drug", "sulfonamide", "sulfonamides"],
-      "ingredients": ["sulfamethoxazole", "co trimoxazole", "sulfasalazine"],
+      "allergy_aliases": [
+        "sulfa",
+        "sulfa drugs",
+        "sulfa drug",
+        "sulfonamide",
+        "sulfonamides"
+      ],
+      "ingredients": [
+        "sulfamethoxazole",
+        "co trimoxazole",
+        "sulfasalazine"
+      ],
       "severity": "high",
-      "when_to_ask_doctor": "This medicine may belong to the sulfa drug group. Discuss with your doctor or pharmacist before taking it."
+      "when_to_ask_doctor": "This medicine may belong to the sulfa drug group. Discuss with your doctor or pharmacist before taking it.",
+      "reviewed_by": "",
+      "reviewed_at": ""
     },
     {
       "id": "nsaid_allergy",
       "title": "Possible NSAID allergy conflict",
       "allergy": "nsaids",
-      "allergy_aliases": ["nsaid", "nsaids", "nsaid allergy"],
+      "allergy_aliases": [
+        "nsaid",
+        "nsaids",
+        "nsaid allergy"
+      ],
       "ingredients": [
         "ibuprofen",
         "naproxen",
@@ -182,7 +258,9 @@
         "aspirin"
       ],
       "severity": "high",
-      "when_to_ask_doctor": "This medicine may belong to the NSAID group. Discuss with your doctor or pharmacist before taking it."
+      "when_to_ask_doctor": "This medicine may belong to the NSAID group. Discuss with your doctor or pharmacist before taking it.",
+      "reviewed_by": "",
+      "reviewed_at": ""
     }
   ]
 }

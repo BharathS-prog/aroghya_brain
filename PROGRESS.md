@@ -1,6 +1,6 @@
 # Arogya Brain — Progress
 
-Last updated: 2026-12-21
+Last updated: 2026-12-22
 
 ## Important note on the specification source
 
@@ -781,6 +781,166 @@ Next live checks (when Supabase secrets are saved):
    upload a sample report, review and confirm values, and open Trends.
 4. Generate and revoke an emergency link as the owner; confirm an editor gets
    403. Try export and delete account on a test account.
+
+---
+
+## Phase 7 — Hardening, Privacy and Deployment (COMPLETE for local checks; live/Docker checks pending)
+
+Status: the user-supplied Phase 7 scope is built in code, tests, docs and
+deployment files. All backend and web checks pass locally. Live Supabase,
+Docker builds/staging Compose runtime, gitleaks and full OCR evaluation could
+not run in this VM (see below).
+
+### Security hardening
+
+- [x] Upload hardening: allowed types re-checked by magic bytes (PDF `%PDF-`,
+      JPEG/PNG/WEBP), executables/ZIP/scripts rejected, image pixel limit
+      (`MAX_IMAGE_PIXELS=25,000,000`), PDF page limit (`MAX_PDF_PAGES=20`),
+      images re-encoded to strip EXIF/GPS metadata before Storage upload.
+- [x] Signed URLs clamped to `<= 300` seconds in config/service; private
+      `documents` bucket unchanged.
+- [x] Rate limits added for care plan (`30/hour`), emergency link create
+      (`10/hour`), public emergency reads (`60/minute`) and existing upload
+      (`20/hour`); optional Redis storage via `RATE_LIMIT_STORAGE_URI` for
+      multiple workers (`/api/health` reports `rate_limit_storage`).
+- [x] Emergency public links: noindex/cache headers on JSON, HTML and 404,
+      existing expiry/revoke/access-log/rate limit kept.
+- [x] Log redaction: bearer/JWT tokens, query secrets and emergency link tokens
+      are masked; safe paths only; no OCR text, lab values or names logged.
+- [x] `ALLOW_EXTERNAL_LLM=false` default; Gemini/Groq providers are not built
+      unless explicitly enabled; `/api/health` shows `external_llm_allowed`.
+- [x] Security matrix tests: every family/member/document/care/emergency/
+      medicine-safety route checked for no-token 401, outsider 404 and viewer
+      403 on writes (20 routes + upload); public link read-only.
+- [x] Secrets only in env; gitleaks pre-commit config + allowlist + CI job;
+      `.env.example` updated; no secrets committed.
+- [x] Dependency audit: `npm audit --audit-level=high` reports 0 vulnerabilities.
+      `pip-audit --skip-editable --ignore-vuln CVE-2026-137940` passes; Pillow
+      13.0.0 is the latest release and that CVE has no fix yet. Dev deps were
+      moved to patched lines (Pillow `>=13.0.0,<14`, black `>=26.10.1,<27`,
+      pytest `>=9.0.3,<10`) and the tests pass with them.
+
+### Privacy (DPDP)
+
+- [x] `supabase/migrations/008_phase7_privacy.sql`: `consents` table with
+      own-row RLS/grants, `families.delete_raw_uploads_after_ocr`, KB review
+      columns (`reviewed_by`, `reviewed_at`).
+- [x] `GET/POST/DELETE /api/v1/me/consents`: versioned consent grant (version
+      checked, 422 with current version), supersede old active grants, withdraw
+      with timestamp; `CONSENT_NOTICE_VERSION=2026-12-22`.
+- [x] Account export includes consents, vitals and memories (without embedding
+      vectors); account delete removes rows, stored files, embeddings and
+      consent rows (tests assert nothing remains).
+- [x] Retention choice: owner can set `delete_raw_uploads_after_ocr` on a
+      family; after OCR the stored raw file is deleted and
+      `source_file_path` cleared, extracted text/values kept.
+- [x] Standalone consent notice (`docs/consent-notice.md`, English + Tamil),
+      record of processing (`docs/record-of-processing.md`), breach response
+      plan with 72-hour Board/user notification, contacts, containment and
+      checklist (`docs/breach-response.md`).
+- [x] Web: consent page records versioned consent through the API and can
+      withdraw; Settings has consent card/withdraw and owner retention toggle;
+      API URL/notice fields typed and i18n added in English and Tamil.
+
+### Extraction evaluation
+
+- [x] 30 synthetic anonymized reports in `apps/api/data/eval/` (printed labs
+      and prescriptions, Tamil/English mix, scanned PDFs, phone photos,
+      handwritten prescriptions) with manifest of expected fields.
+- [x] `scripts/eval_extraction.py` measures field precision/recall/F1, field
+      accuracy, exact case rate, needs-confirmation rate overall and per doc
+      type/kind; skipped cases are reported separately.
+- [x] `docs/eval-results.md` records the real run: 15 evaluated, 15 skipped
+      (no Tesseract/poppler here), overall F1 0.6296, field accuracy 0.4595,
+      exact 0.60; lab reports 1.0 (9 cases), prescriptions 0.0 (6 cases; rule
+      parser puts frequency into `dosage` for single-line rows). Numbers were
+      not tuned; the failure is documented.
+
+### Medical safety
+
+- [x] `docs/clinical-review.md` lists all 11 KB notes, 10 interaction rules,
+      2 elder cautions, 3 allergy groups, 7 lab range tests, 9 follow-up rules
+      and 75 Tamil template strings, each with blank reviewer/date columns and
+      sign-off block.
+- [x] Blank `reviewed_by`/`reviewed_at` added to KB front matter and JSON rule/
+      range files; loaders and KB ingestion carry the fields; new
+      `app/agents/clinical_review.py` computes unreviewed items.
+- [x] Care plan/trends and medicine-safety responses include
+      `unreviewed_items` and `review_notice`; web shows an amber notice on
+      care plan, medicine safety and trends screens while items are unreviewed.
+- [x] Tests check that guidance output contains no diagnostic/prescription
+      wording and that unreviewed metadata produces the notice.
+
+### Deployment and operations
+
+- [x] `apps/api/Dockerfile`: pinned `python:3.12.8-slim`, non-root user,
+      Tesseract English+Tamil, poppler, e5 model baked, container healthcheck.
+- [x] `apps/web/Dockerfile`: dev stage for Compose, production multi-stage
+      Node build -> `nginxinc/nginx-unprivileged` non-root on 8080 with
+      `apps/web/nginx.conf` (security headers, SPA fallback, `/healthz`, asset
+      caching, no server tokens).
+- [x] `docker-compose.staging.yml`: API (2 workers, Redis limiter, tmpfs,
+      non-root image, loopback ports), web production image, private Redis with
+      healthcheck; no source bind mounts.
+- [x] `.github/workflows/ci.yml`: API (ruff, black, pytest, pip-audit), web
+      (npm audit, typecheck, lint, test, build), gitleaks secret scan;
+      `.pre-commit-config.yaml` + `.gitleaks.toml`; `.env.example` and dev
+      `docker-compose.yml` updated.
+- [x] `docs/deploy.md`: separate staging/production Supabase projects,
+      `ap-south-1` region guidance, migrations, private bucket, secrets,
+      backups/PITR and restore drills, rollback, structured logs, error alerts,
+      uptime checks on `/api/health` and web `/healthz`, CI and post-deploy
+      checklist.
+
+### Phase 7 validation (2026-12-22)
+
+| Check | Result |
+|-------|--------|
+| `black --check .` in `apps/api` | Pass: 77 files unchanged (black 26.12.0) |
+| `ruff check .` in `apps/api` | Pass |
+| `pytest -q` in `apps/api` | Pass: 255 tests (215 previous + 40 new in `tests/test_phase7_backend.py`) |
+| `pglast` parse of `008_phase7_privacy.sql` | Pass: 22 statements |
+| YAML parse of CI, Compose files and pre-commit config | Pass (PyYAML) |
+| Eval script run (30 cases) | Exit 0; 15 evaluated, 15 skipped; results in `docs/eval-results.md` |
+| `npm run typecheck` in `apps/web` | Pass |
+| `npm run build` in `apps/web` | Pass (Vite build; chunk size warning only) |
+| `npm run lint` in `apps/web` | Pass: 0 errors, 5 `react-refresh/only-export-components` warnings |
+| `npm test` in `apps/web` | Pass: 15 tests in 5 files (new unreviewed-notice test) |
+| `npm audit --audit-level=high` in `apps/web` | Pass: 0 vulnerabilities |
+| `pip-audit --skip-editable --ignore-vuln CVE-2026-137940` | Pass after upgrading Pillow/black/pytest; one unfixable Pillow CVE ignored and documented |
+
+Not checked here:
+
+- Docker image builds for API and web and running `docker-compose.staging.yml`
+  (no Docker daemon in this VM). YAML syntax only.
+- Live Supabase run of migration `008`, the new consent/export/delete flows,
+  Redis rate-limit storage and private bucket/signed URL behaviour (tests use
+  the mocked gateway).
+- gitleaks binary is not installed; only config syntax and the CI job are in
+  place. CI has not run on GitHub yet.
+- Tesseract/poppler OCR evaluation: 15 of 30 cases skipped here; the Docker
+  image installs both, so rerun `python scripts/eval_extraction.py` there for
+  full numbers.
+- Visual review of the new consent/settings/notice screens in a browser; web
+  unit tests cover the trends notice only. Consent and settings screens were
+  typechecked and built, not clicked through.
+- Full `pip-audit` against the heavy ML dependency set (torch/
+  sentence-transformers not installed in this VM); CI will install and audit
+  the full project environment.
+
+Next live checks (when secrets and Docker are available):
+
+1. Build both images; run `docker compose -f docker-compose.staging.yml
+   --env-file .env.staging up -d`; confirm `/api/health` shows
+   `rate_limit_storage: "redis"` and `external_llm_allowed: false`; confirm web
+   `/healthz` and security headers.
+2. Apply migration `008` to the staging Supabase project, enable the private
+   bucket checks, and run ingest with review metadata.
+3. Run the eval script inside the API image for all 30 OCR cases and update
+   `docs/eval-results.md` with the real numbers.
+4. Click through consent grant/withdraw, owner retention toggle, export and
+   delete in a real browser on mobile; confirm the unreviewed notice clears
+   after review metadata is filled.
 
 ---
 

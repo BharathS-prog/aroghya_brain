@@ -1,0 +1,19 @@
+title = "Arogya Brain gitleaks config"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Placeholder env files, synthetic seed data and test fixtures only"
+paths = [
+  '''^\.env\.example$''',
+  '''^apps/web/\.env\.example$''',
+  '''^supabase/seed\.sql$''',
+  '''^apps/api/tests/.*$''',
+  '''^apps/web/src/.*\.test\.tsx?$''',
+]
+regexes = [
+  '''ChangeMe-Demo1!''',
+  '''test-jwt-secret-for-hs256-signing''',
+  '''your-[a-z0-9-]+''',
+]

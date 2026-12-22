@@ -2,6 +2,8 @@
 title: Indian food and nutrition notes
 category: nutrition
 source: Arogya Brain summary of Indian dietary guidelines and ICMR-NIN nutrition guidance
+reviewed_by: ""
+reviewed_at: ""
 ---
 A balanced Indian plate can use familiar foods. Fill about half the plate with vegetables, including leafy greens and cooked vegetables. Use whole grains such as brown rice, millets, whole wheat atta or hand-pounded rice in place of some white rice. Add protein from dal, beans, peas, eggs, fish, paneer or curd.
 

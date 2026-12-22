@@ -34,6 +34,8 @@ const en = {
     approximate: "approximate",
     emergencyNumbers: "In an emergency in India, call 108 or 112.",
     notAffordable: "Arogya Brain never diagnoses, prescribes, or changes a dose.",
+    unreviewedNotice:
+      "Some clinical guidance items shown here have not been reviewed by a clinician yet. Treat them as general information and talk to your doctor.",
   },
   login: {
     title: "Sign in to Arogya Brain",
@@ -70,6 +72,18 @@ const en = {
     deleteConfirm:
       "This deletes your account and the family data you own. This cannot be undone. Continue?",
     deleteHint: "You can also export or delete your data later in Settings.",
+    version: "Consent notice version: {{version}}",
+    rightsTitle: "Your choices and rights",
+    rights:
+      "You can withdraw consent at any time in Settings. Withdrawal stops further use for this app; you can still export or delete your data. You can ask for a copy of your data (Export) or erasure (Delete account and data).",
+    retentionTitle: "How long data is kept",
+    retention:
+      "Health records stay until you delete them or your account. A family owner can choose to delete the raw uploaded file automatically after OCR, keeping only the extracted text and values. Deleting your account removes rows, stored files and embeddings.",
+    recorded: "Consent recorded for this notice version.",
+    withdraw: "Withdraw consent and sign out",
+    withdrawConfirm:
+      "Withdraw consent? You will be signed out. Your data stays until you delete it.",
+    withdrawn: "Consent withdrawn.",
   },
   home: {
     title: "Family home",
@@ -333,6 +347,22 @@ const en = {
     serviceRoleMissing:
       "Account deletion needs SUPABASE_SERVICE_ROLE_KEY on the API server. No data was deleted.",
     signOutFirst: "Your session ends after deletion.",
+    consentTitle: "Consent notice",
+    consentVersion: "Notice version: {{version}}",
+    consentActive: "Consent is active for this notice version.",
+    consentInactive: "Consent is not active for this notice version.",
+    withdrawButton: "Withdraw consent",
+    withdrawing: "Withdrawing…",
+    withdrawConfirm:
+      "Withdraw consent? Further use stops and you will be signed out. Your data stays until you delete it.",
+    withdrawError: "Could not withdraw consent. Try again.",
+    retentionTitle: "Raw upload retention",
+    retentionHint:
+      "When on, the raw uploaded file is deleted automatically after OCR. Only the extracted text and values stay.",
+    retentionOwnerOnly: "Only a family owner can change this setting.",
+    retentionOn: "Delete raw uploads after OCR",
+    retentionOff: "Keep raw uploads after OCR",
+    retentionError: "Could not update the retention setting.",
   },
   errors: {
     network: "Could not reach the server. Check that the API is running and try again.",

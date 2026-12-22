@@ -25,7 +25,9 @@
           "borderline_high": 6.4,
           "critical_high": 9.0
         }
-      ]
+      ],
+      "reviewed_by": "",
+      "reviewed_at": ""
     },
     "fbs": {
       "name": "Fasting Blood Sugar",
@@ -51,7 +53,9 @@
           "borderline_high": 125.0,
           "critical_high": 250.0
         }
-      ]
+      ],
+      "reviewed_by": "",
+      "reviewed_at": ""
     },
     "tsh": {
       "name": "Thyroid Stimulating Hormone (TSH)",
@@ -96,7 +100,9 @@
           "borderline_high": 6.0,
           "critical_high": 20.0
         }
-      ]
+      ],
+      "reviewed_by": "",
+      "reviewed_at": ""
     },
     "creatinine": {
       "name": "Serum Creatinine",
@@ -141,7 +147,9 @@
           "borderline_high": 0.9,
           "critical_high": 1.2
         }
-      ]
+      ],
+      "reviewed_by": "",
+      "reviewed_at": ""
     },
     "ldl": {
       "name": "LDL Cholesterol",
@@ -166,7 +174,9 @@
           "borderline_high": 129.9,
           "critical_high": 190.0
         }
-      ]
+      ],
+      "reviewed_by": "",
+      "reviewed_at": ""
     },
     "vitamin_d": {
       "name": "Vitamin D (25-OH)",
@@ -192,7 +202,9 @@
           "borderline_high": 100.0,
           "critical_high": 150.0
         }
-      ]
+      ],
+      "reviewed_by": "",
+      "reviewed_at": ""
     },
     "hemoglobin": {
       "name": "Hemoglobin",
@@ -238,7 +250,9 @@
           "borderline_high": 15.0,
           "critical_high": 18.0
         }
-      ]
+      ],
+      "reviewed_by": "",
+      "reviewed_at": ""
     }
   }
 }

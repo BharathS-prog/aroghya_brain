@@ -1,0 +1,6 @@
+Handwritten prescription 4
+Patient: Patient H04
+Rx:
+1. Thyronorm 50 mcg - twice daily after food
+Doctor signature: (illegible)
+[Handwritten note - OCR accuracy expected to be low]

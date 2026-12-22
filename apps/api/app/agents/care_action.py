@@ -118,6 +118,8 @@ class FollowUpRule:
     reason_en: str
     reason_ta: str
     rag_query: str
+    reviewed_by: str = ""
+    reviewed_at: str = ""
 
 
 def _str_tuple(value: Any) -> tuple[str, ...]:
@@ -153,6 +155,8 @@ def load_follow_up_rules(path: Path | None = None) -> tuple[FollowUpRule, ...]:
                 reason_en=str(item.get("reason_en") or "").strip(),
                 reason_ta=str(item.get("reason_ta") or item.get("reason_en") or "").strip(),
                 rag_query=str(item.get("rag_query") or name_en).strip(),
+                reviewed_by=str(item.get("reviewed_by") or "").strip(),
+                reviewed_at=str(item.get("reviewed_at") or "").strip(),
             )
         )
     return tuple(rules)
@@ -558,7 +562,8 @@ class CareActionAgent:
             query = "doctor review current medicines older adults"
             if lang == "ta":
                 text = (
-                    f"என் தற்போதைய மருந்துகளை ({listed}) சற்று பார்க்க முடியுமா? " "ஏதேனும் மாற்றம் தேவையா?"
+                    f"என் தற்போதைய மருந்துகளை ({listed}) சற்று பார்க்க முடியுமா? "
+                    "ஏதேனும் மாற்றம் தேவையா?"
                 )
             else:
                 text = (

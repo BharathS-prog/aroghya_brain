@@ -184,4 +184,19 @@ describe("TrendsPage", () => {
     });
     expect(await screen.findByText("No lab results for this member yet.")).toBeInTheDocument();
   });
+
+  it("shows the clinical review notice when an item is unreviewed", async () => {
+    mockTrends({
+      ...trendsResponse([]),
+      unreviewed_items: ["HbA1c"],
+      review_notice: "Some clinical guidance items have not been reviewed.",
+    });
+    renderWithProviders(<TrendsPage />, {
+      route: `/members/${MEMBER_APPA}/trends`,
+      path: "/members/:memberId/trends",
+    });
+    const notice = await screen.findByRole("note");
+    expect(notice).toHaveTextContent(/have not been reviewed by a clinician yet/i);
+    expect(notice).toHaveTextContent("(1)");
+  });
 });

@@ -1,0 +1,11 @@
+========================================================================
+DR. SAMPLE CLINIC (SYNTHETIC DEMO PRESCRIPTION)
+Patient Name: Patient R01
+Date: 2026-12-01
+========================================================================
+
+Rx:
+1. Tab. Metformin 500 mg - Twice daily after food
+
+Synthetic prescription for Arogya Brain evaluation. Not a real person.
+

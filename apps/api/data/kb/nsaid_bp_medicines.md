@@ -2,6 +2,8 @@
 title: NSAIDs with blood-pressure medicines
 category: drug_interaction
 source: Arogya Brain summary of FDA NSAID guidance and hypertension treatment notes
+reviewed_by: ""
+reviewed_at: ""
 ---
 NSAIDs are pain and swelling medicines such as ibuprofen, naproxen, diclofenac and aceclofenac. They can cause the body to hold salt and fluid. This may raise blood pressure and can make amlodipine or other blood-pressure medicines work less well.
 

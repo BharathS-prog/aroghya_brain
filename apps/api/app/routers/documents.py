@@ -51,7 +51,11 @@ from ..schemas import (
     MedicationOut,
     SignedUrlResponse,
 )
-from ..services.documents import process_document_ocr, resolve_upload_type
+from ..services.documents import (
+    process_document_ocr,
+    resolve_upload_type,
+    validate_and_clean_upload,
+)
 from ..services.extraction import ExtractionService
 from ..services.storage import StorageService
 from ..supabase import SupabaseGateway
@@ -179,6 +183,10 @@ async def upload_document(
     if not member_rows:
         raise NotFoundError("Family member not found.")
 
+    # Check the real file content (magic bytes, executable files, page and
+    # pixel limits) and drop image metadata such as EXIF/GPS before storage.
+    data = validate_and_clean_upload(data, extension, settings)
+
     digest = hashlib.sha256(data).hexdigest()
     existing = await _find_duplicate(gateway, str(member_id), digest)
     if existing is not None:
@@ -187,7 +195,7 @@ async def upload_document(
     storage = StorageService(
         gateway,
         settings.documents_bucket,
-        settings.signed_url_ttl_seconds,
+        settings.effective_signed_url_ttl,
     )
     stored = await storage.upload_document(
         family_id=str(family_id),
@@ -241,6 +249,7 @@ async def upload_document(
         filename=filename,
         settings=settings,
         ocr_service=getattr(request.app.state, "ocr_service", None),
+        family_id=str(family_id),
     )
     return DocumentOut.model_validate(document)
 
@@ -265,10 +274,10 @@ async def get_document_signed_url(
     storage = StorageService(
         gateway,
         settings.documents_bucket,
-        settings.signed_url_ttl_seconds,
+        settings.effective_signed_url_ttl,
     )
     url = await storage.signed_url(source_file_path)
-    return SignedUrlResponse(url=url, expires_in=settings.signed_url_ttl_seconds)
+    return SignedUrlResponse(url=url, expires_in=settings.effective_signed_url_ttl)
 
 
 @router.post("/{document_id}/extract", response_model=ExtractionResponse)

@@ -1,0 +1,13 @@
+========================================================================
+DR. SAMPLE CLINIC (SYNTHETIC DEMO PRESCRIPTION)
+Patient Name: Patient F05
+Date: 2026-12-01
+========================================================================
+
+Rx:
+1. Tab. Amlodipine 5 mg - Once daily morning
+2. Tab. Ibuprofen 400 mg - Only for pain
+
+Synthetic prescription for Arogya Brain evaluation. Not a real person.
+
+[Phone photo - image only in evaluation harness]

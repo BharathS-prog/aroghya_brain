@@ -188,6 +188,18 @@ export default function TrendsPage() {
         }
       />
 
+      {trendsQuery.data.review_notice ? (
+        <div
+          role="note"
+          className="mb-4 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900"
+        >
+          {t("common.unreviewedNotice")}
+          {trendsQuery.data.unreviewed_items?.length
+            ? ` (${trendsQuery.data.unreviewed_items.length})`
+            : ""}
+        </div>
+      ) : null}
+
       {trends.length === 0 ? (
         <EmptyState title={t("trends.empty")} />
       ) : (

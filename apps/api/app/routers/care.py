@@ -6,10 +6,17 @@ from datetime import date
 from typing import Annotated, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query, Request
+from fastapi import APIRouter, Depends, Query, Request, Response
 from fastapi.responses import HTMLResponse
 
 from ..agents.care_action import CareActionAgent
+from ..agents.clinical_review import (
+    is_reviewed,
+    review_status,
+    unreviewed_follow_ups,
+    unreviewed_kb_notes,
+)
+from ..agents.lab_expert import get_range_table
 from ..agents.state import (
     CarePlanOutput,
     CarePlanResponse,
@@ -29,6 +36,12 @@ from ..deps import (
     require_family_role,
 )
 from ..errors import NotFoundError
+from ..rate_limit import (
+    get_care_plan_rate_limit,
+    get_emergency_public_rate_limit,
+    get_emergency_rate_limit,
+    limiter,
+)
 from ..schemas import CarePlanRequest, ReminderOut
 from ..services.embeddings import LocalEmbeddings
 from ..services.emergency_summary import (
@@ -41,6 +54,14 @@ from ..supabase import SupabaseGateway
 
 router = APIRouter(prefix="/families", tags=["care"])
 public_router = APIRouter(prefix="/public", tags=["emergency"])
+
+# Public emergency pages must never be indexed, cached or leak the token.
+EMERGENCY_HEADERS = {
+    "X-Robots-Tag": "noindex, nofollow, noarchive",
+    "Cache-Control": "no-store",
+    "Referrer-Policy": "no-referrer",
+    "Pragma": "no-cache",
+}
 
 CurrentUser = Annotated[AuthUser, Depends(get_current_user)]
 Gateway = Annotated[SupabaseGateway, Depends(get_supabase)]
@@ -122,14 +143,26 @@ async def get_member_trends(
         member_id=str(member_id),
         member_name=str(member.get("display_name") or "Family member"),
     )
+    table = get_range_table()
+    unreviewed: list[str] = []
+    for item in output.trends:
+        test = table.match(item.test_name)
+        if test is None and item.test_code:
+            test = table.match(item.test_code)
+        if test is not None and not is_reviewed(test.reviewed_by, test.reviewed_at):
+            unreviewed.append(test.name)
+    unreviewed_items, review_notice = review_status(unreviewed)
     return TrendRiskResponse(
         **output.model_dump(),
         degraded_agents=result.degraded_agents,
         errors=result.errors,
+        unreviewed_items=unreviewed_items,
+        review_notice=review_notice,
     )
 
 
 @router.post("/{family_id}/members/{member_id}/care-plan", response_model=CarePlanResponse)
+@limiter.limit(get_care_plan_rate_limit)
 async def create_member_care_plan(
     family_id: UUID,
     member_id: UUID,
@@ -179,10 +212,30 @@ async def create_member_care_plan(
             today=date.today(),
         )
         output.medicine_reminders = reminders
+
+    table = get_range_table()
+    unreviewed: list[str] = []
+    used_rules = {test.rule_id for test in output.suggested_tests if test.rule_id}
+    unreviewed.extend(rule_id for rule_id in unreviewed_follow_ups() if rule_id in used_rules)
+    for row in lab_rows:
+        test = table.match(str(row.get("test_name") or ""))
+        if test is None and row.get("test_code"):
+            test = table.match(str(row.get("test_code")))
+        if test is not None and not is_reviewed(test.reviewed_by, test.reviewed_at):
+            unreviewed.append(test.name)
+    if (
+        any(statement.citations for statement in output.simple_explanation)
+        or any(question.citations for question in output.doctor_questions)
+        or any(test.citations for test in output.suggested_tests)
+    ):
+        unreviewed.extend(unreviewed_kb_notes())
+    unreviewed_items, review_notice = review_status(unreviewed)
     return CarePlanResponse(
         **output.model_dump(),
         degraded_agents=_dedupe([*trend_result.degraded_agents, *plan_result.degraded_agents]),
         errors=_dedupe([*trend_result.errors, *plan_result.errors]),
+        unreviewed_items=unreviewed_items,
+        review_notice=review_notice,
     )
 
 
@@ -210,6 +263,7 @@ async def list_member_reminders(
     response_model=EmergencySummaryCreateResponse,
     status_code=201,
 )
+@limiter.limit(get_emergency_rate_limit)
 async def create_emergency_summary(
     family_id: UUID,
     member_id: UUID,
@@ -241,6 +295,7 @@ async def create_emergency_summary(
     "/{family_id}/members/{member_id}/emergency-summary",
     response_model=EmergencyRevokeResponse,
 )
+@limiter.limit(get_emergency_rate_limit)
 async def revoke_emergency_summary(
     family_id: UUID,
     member_id: UUID,
@@ -259,9 +314,11 @@ async def revoke_emergency_summary(
 
 
 @public_router.get("/emergency/{token}", response_model=EmergencySummary)
+@limiter.limit(get_emergency_public_rate_limit)
 async def get_public_emergency_summary(
     token: str,
     request: Request,
+    response: Response,
     public_gateway: PublicGateway,
     format: Literal["auto", "json", "html"] = "auto",
 ) -> EmergencySummary | HTMLResponse:
@@ -274,10 +331,18 @@ async def get_public_emergency_summary(
         public_gateway, token, ip=ip, user_agent=user_agent
     )
     if summary is None:
-        raise NotFoundError("This emergency link is invalid or has expired.")
+        raise NotFoundError(
+            "This emergency link is invalid or has expired.",
+            headers=EMERGENCY_HEADERS,
+        )
+    for name, value in EMERGENCY_HEADERS.items():
+        response.headers[name] = value
     wants_html = format == "html" or (
         format == "auto" and "text/html" in request.headers.get("accept", "").lower()
     )
     if wants_html:
-        return HTMLResponse(render_emergency_summary_html(summary))
+        return HTMLResponse(
+            render_emergency_summary_html(summary),
+            headers=EMERGENCY_HEADERS,
+        )
     return summary

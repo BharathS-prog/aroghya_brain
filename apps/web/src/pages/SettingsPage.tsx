@@ -3,10 +3,17 @@ import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 
 import { clearConsent, useAuth } from "../auth/AuthContext";
-import { Button, Card, ErrorState, PageHeader } from "../components/ui";
+import { Button, Card, ErrorState, LoadingState, PageHeader } from "../components/ui";
 import { applyLanguage, currentLanguage } from "../i18n";
 import { errorCode } from "../lib/api";
-import { useDeleteAccount, useExportData } from "../lib/hooks";
+import {
+  useConsents,
+  useDeleteAccount,
+  useExportData,
+  useUpdateFamily,
+  useWithdrawConsent,
+} from "../lib/hooks";
+import { useFamilySelection } from "../lib/useFamily";
 
 export default function SettingsPage() {
   const { t } = useTranslation();
@@ -15,12 +22,47 @@ export default function SettingsPage() {
   const language = currentLanguage();
   const exportMutation = useExportData();
   const deleteMutation = useDeleteAccount();
+  const consentsQuery = useConsents(Boolean(user));
+  const withdrawConsent = useWithdrawConsent();
+  const { family, isLoading: familyLoading } = useFamilySelection();
+  const updateFamily = useUpdateFamily(family?.id);
   const [exportStatus, setExportStatus] = useState<string | null>(null);
   const [deleteError, setDeleteError] = useState<unknown>(null);
   const [exportError, setExportError] = useState<unknown>(null);
+  const [withdrawError, setWithdrawError] = useState<unknown>(null);
+  const [retentionError, setRetentionError] = useState<unknown>(null);
 
   const changeLanguage = (next: "en" | "ta") => {
     applyLanguage(next);
+  };
+
+  const handleWithdraw = async () => {
+    if (!window.confirm(t("settings.withdrawConfirm"))) {
+      return;
+    }
+    setWithdrawError(null);
+    try {
+      await withdrawConsent.mutateAsync();
+      if (user) {
+        clearConsent(user.id);
+      }
+      await signOut();
+      navigate("/login", { replace: true });
+    } catch (caught) {
+      setWithdrawError(caught);
+    }
+  };
+
+  const handleRetention = async (next: boolean) => {
+    if (!family || family.role !== "owner") {
+      return;
+    }
+    setRetentionError(null);
+    try {
+      await updateFamily.mutateAsync({ delete_raw_uploads_after_ocr: next });
+    } catch (caught) {
+      setRetentionError(caught);
+    }
   };
 
   const handleExport = async () => {
@@ -59,6 +101,8 @@ export default function SettingsPage() {
       setDeleteError(caught);
     }
   };
+
+  const consentData = consentsQuery.data;
 
   return (
     <div>
@@ -106,6 +150,87 @@ export default function SettingsPage() {
           <p className="mt-1 break-words text-sm text-slate-800">{user?.email ?? "—"}</p>
           <p className="mt-1 text-xs text-slate-600">{t("common.guidance")}</p>
         </Card>
+
+        <Card>
+          <h2 className="text-base font-semibold text-slate-900">{t("settings.consentTitle")}</h2>
+          {consentsQuery.isLoading ? (
+            <div className="mt-2">
+              <LoadingState />
+            </div>
+          ) : consentsQuery.error ? (
+            <div className="mt-2">
+              <ErrorState error={consentsQuery.error} />
+            </div>
+          ) : (
+            <>
+              <p className="mt-1 text-xs text-slate-600">
+                {t("settings.consentVersion", {
+                  version: consentData?.notice_version ?? "—",
+                })}
+              </p>
+              <p className="mt-1 text-sm text-slate-800">
+                {consentData?.active
+                  ? t("settings.consentActive")
+                  : t("settings.consentInactive")}
+              </p>
+              {consentData?.active ? (
+                <div className="mt-3">
+                  <Button
+                    variant="secondary"
+                    onClick={() => void handleWithdraw()}
+                    disabled={withdrawConsent.isPending}
+                  >
+                    {withdrawConsent.isPending
+                      ? t("settings.withdrawing")
+                      : t("settings.withdrawButton")}
+                  </Button>
+                </div>
+              ) : null}
+            </>
+          )}
+          {withdrawError ? (
+            <div className="mt-3">
+              <ErrorState error={withdrawError} />
+            </div>
+          ) : null}
+        </Card>
+
+        {familyLoading || family ? (
+          <Card>
+            <h2 className="text-base font-semibold text-slate-900">
+              {t("settings.retentionTitle")}
+            </h2>
+            <p className="mt-1 text-xs text-slate-600">{t("settings.retentionHint")}</p>
+            {familyLoading ? (
+              <div className="mt-2">
+                <LoadingState />
+              </div>
+            ) : family?.role === "owner" ? (
+              <label className="mt-3 flex items-start gap-3 text-sm text-slate-800">
+                <input
+                  type="checkbox"
+                  role="switch"
+                  className="mt-1 h-4 w-4 rounded border-slate-300"
+                  checked={Boolean(family.delete_raw_uploads_after_ocr)}
+                  onChange={(event) => void handleRetention(event.target.checked)}
+                  disabled={updateFamily.isPending}
+                />
+                <span>
+                  {family.delete_raw_uploads_after_ocr
+                    ? t("settings.retentionOn")
+                    : t("settings.retentionOff")}
+                </span>
+              </label>
+            ) : (
+              <p className="mt-2 text-sm text-slate-700">{t("settings.retentionOwnerOnly")}</p>
+            )}
+            {retentionError ? (
+              <div className="mt-3">
+                <ErrorState error={retentionError} />
+              </div>
+            ) : null}
+          </Card>
+        ) : null}
 
         <Card>
           <h2 className="text-base font-semibold text-slate-900">{t("settings.exportTitle")}</h2>

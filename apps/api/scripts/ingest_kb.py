@@ -48,6 +48,8 @@ class KBNote:
     category: str
     source: str
     body: str
+    reviewed_by: str = ""
+    reviewed_at: str = ""
 
 
 @dataclass(frozen=True)
@@ -60,6 +62,8 @@ class KBChunk:
     token_count: int
     chunk_index: int
     file: str
+    reviewed_by: str = ""
+    reviewed_at: str = ""
 
 
 @dataclass(frozen=True)
@@ -144,6 +148,8 @@ def load_notes(kb_dir: Path | None = None) -> list[KBNote]:
                 category=fields["category"],
                 source=fields["source"],
                 body=body,
+                reviewed_by=fields.get("reviewed_by", ""),
+                reviewed_at=fields.get("reviewed_at", ""),
             )
         )
     if not notes:
@@ -172,6 +178,8 @@ def build_chunks(
                     token_count=count,
                     chunk_index=position - 1,
                     file=note.path.name,
+                    reviewed_by=note.reviewed_by,
+                    reviewed_at=note.reviewed_at,
                 )
             )
     return chunks
@@ -200,7 +208,14 @@ async def ingest_chunks(
                 "token_count": chunk.token_count,
                 "chunk_index": chunk.chunk_index,
                 "embedding": pack_embedding(vector),
-                "metadata": {"file": chunk.file, "chunk_index": chunk.chunk_index},
+                "reviewed_by": chunk.reviewed_by or None,
+                "reviewed_at": chunk.reviewed_at or None,
+                "metadata": {
+                    "file": chunk.file,
+                    "chunk_index": chunk.chunk_index,
+                    "reviewed_by": chunk.reviewed_by,
+                    "reviewed_at": chunk.reviewed_at,
+                },
             }
         )
     upserted = await store.upsert_chunks(rows)

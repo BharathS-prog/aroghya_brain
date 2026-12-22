@@ -2,6 +2,8 @@
 title: Metformin and contrast dye
 category: drug_interaction
 source: Arogya Brain summary of FDA metformin label and radiology contrast guidance
+reviewed_by: ""
+reviewed_at: ""
 ---
 Metformin is cleared by the kidneys. When a person receives an iodinated contrast dye injection for a scan, the kidneys can briefly work less well. If metformin stays in the body during that time, there is a small risk of a serious side effect called lactic acidosis.
 

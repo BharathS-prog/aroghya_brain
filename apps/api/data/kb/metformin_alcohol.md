@@ -2,6 +2,8 @@
 title: Metformin and alcohol
 category: drug_interaction
 source: Arogya Brain summary of FDA metformin label and standard diabetes guidance
+reviewed_by: ""
+reviewed_at: ""
 ---
 Alcohol can affect blood sugar and the way the body handles metformin. Heavy or binge drinking raises the risk of a rare but serious problem called lactic acidosis, especially with kidney disease, liver disease, dehydration or poor food intake. Alcohol can also cause low blood sugar when combined with diabetes medicines.
 

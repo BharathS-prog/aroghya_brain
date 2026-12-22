@@ -14,7 +14,15 @@ from .config import Settings, get_settings
 from .errors import register_exception_handlers
 from .llm.router import LLMRouter
 from .logging import RequestIDMiddleware, configure_logging
-from .rate_limit import limiter, set_upload_rate_limit
+from .rate_limit import (
+    configure_rate_limit_storage,
+    limiter,
+    rate_limit_storage_label,
+    set_care_plan_rate_limit,
+    set_emergency_public_rate_limit,
+    set_emergency_rate_limit,
+    set_upload_rate_limit,
+)
 from .routers import care, documents, families, me, medicine_safety, members
 from .services.embeddings import LocalEmbeddings
 from .services.ocr import OCRService
@@ -39,6 +47,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.llm_router = LLMRouter(settings)
     app.state.embeddings = LocalEmbeddings(settings)
     set_upload_rate_limit(settings.upload_rate_limit)
+    set_care_plan_rate_limit(settings.care_plan_rate_limit)
+    set_emergency_rate_limit(settings.emergency_rate_limit)
+    set_emergency_public_rate_limit(settings.emergency_public_rate_limit)
+    configure_rate_limit_storage(settings)
 
     register_exception_handlers(app)
 
@@ -66,6 +78,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "ocr_languages": settings.ocr_languages,
             "llm_provider": settings.llm_provider,
             "llm_chain": app.state.llm_router.provider_chain,
+            "external_llm_allowed": settings.allow_external_llm,
+            "rate_limit_storage": rate_limit_storage_label(),
             "kb_embedding_model": settings.kb_embedding_model,
             "rag_top_k": settings.rag_top_k,
             "rag_similarity_threshold": settings.rag_similarity_threshold,

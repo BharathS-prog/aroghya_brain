@@ -1,0 +1,485 @@
+{
+  "version": 1,
+  "description": "Synthetic anonymized extraction evaluation set (30 reports, no real people).",
+  "minimum_cases": 30,
+  "cases": [
+    {
+      "id": "printed_lab_01",
+      "file": "printed_lab_01.txt",
+      "doc_type": "lab_report",
+      "kind": "printed_pdf",
+      "expected_labs": [
+        {
+          "test_name": "HbA1c",
+          "value_numeric": 7.8
+        },
+        {
+          "test_name": "Fasting Blood Sugar",
+          "value_numeric": 142
+        }
+      ],
+      "expected_medicines": []
+    },
+    {
+      "id": "printed_lab_02",
+      "file": "printed_lab_02.txt",
+      "doc_type": "lab_report",
+      "kind": "printed_pdf",
+      "expected_labs": [
+        {
+          "test_name": "TSH",
+          "value_numeric": 8.6
+        },
+        {
+          "test_name": "Hemoglobin",
+          "value_numeric": 11.2
+        }
+      ],
+      "expected_medicines": []
+    },
+    {
+      "id": "printed_lab_03",
+      "file": "printed_lab_03.txt",
+      "doc_type": "lab_report",
+      "kind": "printed_pdf",
+      "expected_labs": [
+        {
+          "test_name": "Serum Creatinine",
+          "value_numeric": 1.6
+        },
+        {
+          "test_name": "eGFR",
+          "value_numeric": 55
+        }
+      ],
+      "expected_medicines": []
+    },
+    {
+      "id": "printed_lab_04",
+      "file": "printed_lab_04.txt",
+      "doc_type": "lab_report",
+      "kind": "printed_pdf",
+      "expected_labs": [
+        {
+          "test_name": "LDL Cholesterol",
+          "value_numeric": 160
+        },
+        {
+          "test_name": "Triglycerides",
+          "value_numeric": 210
+        },
+        {
+          "test_name": "HDL Cholesterol",
+          "value_numeric": 34
+        }
+      ],
+      "expected_medicines": []
+    },
+    {
+      "id": "printed_lab_05",
+      "file": "printed_lab_05.txt",
+      "doc_type": "lab_report",
+      "kind": "printed_pdf",
+      "expected_labs": [
+        {
+          "test_name": "HbA1c",
+          "value_numeric": 6.1
+        },
+        {
+          "test_name": "Vitamin D",
+          "value_numeric": 12
+        }
+      ],
+      "expected_medicines": []
+    },
+    {
+      "id": "printed_lab_06",
+      "file": "printed_lab_06.txt",
+      "doc_type": "lab_report",
+      "kind": "printed_pdf",
+      "expected_labs": [
+        {
+          "test_name": "Hemoglobin",
+          "value_numeric": 9.8
+        },
+        {
+          "test_name": "Fasting Blood Sugar",
+          "value_numeric": 98
+        },
+        {
+          "test_name": "Serum Creatinine",
+          "value_numeric": 0.9
+        }
+      ],
+      "expected_medicines": []
+    },
+    {
+      "id": "printed_rx_01",
+      "file": "printed_rx_01.txt",
+      "doc_type": "prescription",
+      "kind": "printed_prescription",
+      "expected_labs": [],
+      "expected_medicines": [
+        {
+          "name": "Metformin",
+          "dosage": "500 mg"
+        }
+      ]
+    },
+    {
+      "id": "printed_rx_02",
+      "file": "printed_rx_02.txt",
+      "doc_type": "prescription",
+      "kind": "printed_prescription",
+      "expected_labs": [],
+      "expected_medicines": [
+        {
+          "name": "Amlodipine",
+          "dosage": "5 mg"
+        },
+        {
+          "name": "Paracetamol",
+          "dosage": "650 mg"
+        }
+      ]
+    },
+    {
+      "id": "printed_rx_03",
+      "file": "printed_rx_03.txt",
+      "doc_type": "prescription",
+      "kind": "printed_prescription",
+      "expected_labs": [],
+      "expected_medicines": [
+        {
+          "name": "Thyronorm",
+          "dosage": "50 mcg"
+        },
+        {
+          "name": "Calcium Carbonate + Vitamin D3",
+          "dosage": "500 mg"
+        }
+      ]
+    },
+    {
+      "id": "printed_rx_04",
+      "file": "printed_rx_04.txt",
+      "doc_type": "prescription",
+      "kind": "printed_prescription",
+      "expected_labs": [],
+      "expected_medicines": [
+        {
+          "name": "Atorvastatin",
+          "dosage": "10 mg"
+        },
+        {
+          "name": "Ibuprofen",
+          "dosage": "400 mg"
+        }
+      ]
+    },
+    {
+      "id": "tamil_mix_01",
+      "file": "tamil_mix_01.txt",
+      "doc_type": "lab_report",
+      "kind": "tamil_english_mixed",
+      "expected_labs": [
+        {
+          "test_name": "HbA1c",
+          "value_numeric": 8.1
+        }
+      ],
+      "expected_medicines": []
+    },
+    {
+      "id": "tamil_mix_02",
+      "file": "tamil_mix_02.txt",
+      "doc_type": "lab_report",
+      "kind": "tamil_english_mixed",
+      "expected_labs": [
+        {
+          "test_name": "TSH",
+          "value_numeric": 6.4
+        }
+      ],
+      "expected_medicines": []
+    },
+    {
+      "id": "tamil_mix_03",
+      "file": "tamil_mix_03.txt",
+      "doc_type": "lab_report",
+      "kind": "tamil_english_mixed",
+      "expected_labs": [
+        {
+          "test_name": "Hemoglobin",
+          "value_numeric": 10.5
+        }
+      ],
+      "expected_medicines": []
+    },
+    {
+      "id": "tamil_mix_04",
+      "file": "tamil_mix_04.txt",
+      "doc_type": "prescription",
+      "kind": "tamil_english_mixed",
+      "expected_labs": [],
+      "expected_medicines": [
+        {
+          "name": "Metformin",
+          "dosage": "500 mg"
+        }
+      ]
+    },
+    {
+      "id": "tamil_mix_05",
+      "file": "tamil_mix_05.txt",
+      "doc_type": "prescription",
+      "kind": "tamil_english_mixed",
+      "expected_labs": [],
+      "expected_medicines": [
+        {
+          "name": "Amlodipine",
+          "dosage": "5 mg"
+        },
+        {
+          "name": "Paracetamol",
+          "dosage": "650 mg"
+        }
+      ]
+    },
+    {
+      "id": "scanned_lab_01",
+      "file": "scanned_lab_01.txt",
+      "doc_type": "lab_report",
+      "kind": "scanned_pdf",
+      "expected_labs": [
+        {
+          "test_name": "HbA1c",
+          "value_numeric": 6.4
+        },
+        {
+          "test_name": "Fasting Blood Sugar",
+          "value_numeric": 112.0
+        }
+      ],
+      "expected_medicines": []
+    },
+    {
+      "id": "scanned_lab_02",
+      "file": "scanned_lab_02.txt",
+      "doc_type": "lab_report",
+      "kind": "scanned_pdf",
+      "expected_labs": [
+        {
+          "test_name": "HbA1c",
+          "value_numeric": 6.8
+        },
+        {
+          "test_name": "Fasting Blood Sugar",
+          "value_numeric": 119.0
+        }
+      ],
+      "expected_medicines": []
+    },
+    {
+      "id": "scanned_lab_03",
+      "file": "scanned_lab_03.txt",
+      "doc_type": "lab_report",
+      "kind": "scanned_pdf",
+      "expected_labs": [
+        {
+          "test_name": "HbA1c",
+          "value_numeric": 7.2
+        },
+        {
+          "test_name": "Fasting Blood Sugar",
+          "value_numeric": 126.0
+        }
+      ],
+      "expected_medicines": []
+    },
+    {
+      "id": "scanned_lab_04",
+      "file": "scanned_lab_04.txt",
+      "doc_type": "lab_report",
+      "kind": "scanned_pdf",
+      "expected_labs": [
+        {
+          "test_name": "TSH",
+          "value_numeric": 9.0
+        },
+        {
+          "test_name": "Hemoglobin",
+          "value_numeric": 11.2
+        }
+      ],
+      "expected_medicines": []
+    },
+    {
+      "id": "scanned_lab_05",
+      "file": "scanned_lab_05.txt",
+      "doc_type": "lab_report",
+      "kind": "scanned_pdf",
+      "expected_labs": [
+        {
+          "test_name": "TSH",
+          "value_numeric": 10.0
+        },
+        {
+          "test_name": "Hemoglobin",
+          "value_numeric": 11.5
+        }
+      ],
+      "expected_medicines": []
+    },
+    {
+      "id": "photo_lab_01",
+      "file": "photo_lab_01.txt",
+      "doc_type": "lab_report",
+      "kind": "phone_photo",
+      "expected_labs": [
+        {
+          "test_name": "HbA1c",
+          "value_numeric": 7.3
+        },
+        {
+          "test_name": "Serum Creatinine",
+          "value_numeric": 1.2
+        }
+      ],
+      "expected_medicines": []
+    },
+    {
+      "id": "photo_lab_02",
+      "file": "photo_lab_02.txt",
+      "doc_type": "lab_report",
+      "kind": "phone_photo",
+      "expected_labs": [
+        {
+          "test_name": "HbA1c",
+          "value_numeric": 7.5
+        },
+        {
+          "test_name": "Serum Creatinine",
+          "value_numeric": 1.3
+        }
+      ],
+      "expected_medicines": []
+    },
+    {
+      "id": "photo_lab_03",
+      "file": "photo_lab_03.txt",
+      "doc_type": "lab_report",
+      "kind": "phone_photo",
+      "expected_labs": [
+        {
+          "test_name": "HbA1c",
+          "value_numeric": 7.7
+        },
+        {
+          "test_name": "Serum Creatinine",
+          "value_numeric": 1.4
+        }
+      ],
+      "expected_medicines": []
+    },
+    {
+      "id": "photo_rx_04",
+      "file": "photo_rx_04.txt",
+      "doc_type": "prescription",
+      "kind": "phone_photo",
+      "expected_labs": [],
+      "expected_medicines": [
+        {
+          "name": "Metformin",
+          "dosage": "500 mg"
+        },
+        {
+          "name": "Atorvastatin",
+          "dosage": "10 mg"
+        }
+      ]
+    },
+    {
+      "id": "photo_rx_05",
+      "file": "photo_rx_05.txt",
+      "doc_type": "prescription",
+      "kind": "phone_photo",
+      "expected_labs": [],
+      "expected_medicines": [
+        {
+          "name": "Amlodipine",
+          "dosage": "5 mg"
+        },
+        {
+          "name": "Ibuprofen",
+          "dosage": "400 mg"
+        }
+      ]
+    },
+    {
+      "id": "handwritten_rx_01",
+      "file": "handwritten_rx_01.txt",
+      "doc_type": "prescription",
+      "kind": "handwritten_prescription",
+      "expected_labs": [],
+      "expected_medicines": [
+        {
+          "name": "Metformin 500 mg",
+          "dosage": "500 mg"
+        }
+      ]
+    },
+    {
+      "id": "handwritten_rx_02",
+      "file": "handwritten_rx_02.txt",
+      "doc_type": "prescription",
+      "kind": "handwritten_prescription",
+      "expected_labs": [],
+      "expected_medicines": [
+        {
+          "name": "Amlodipine 5 mg",
+          "dosage": "5 mg"
+        }
+      ]
+    },
+    {
+      "id": "handwritten_rx_03",
+      "file": "handwritten_rx_03.txt",
+      "doc_type": "prescription",
+      "kind": "handwritten_prescription",
+      "expected_labs": [],
+      "expected_medicines": [
+        {
+          "name": "Paracetamol 650 mg",
+          "dosage": "650 mg"
+        }
+      ]
+    },
+    {
+      "id": "handwritten_rx_04",
+      "file": "handwritten_rx_04.txt",
+      "doc_type": "prescription",
+      "kind": "handwritten_prescription",
+      "expected_labs": [],
+      "expected_medicines": [
+        {
+          "name": "Thyronorm 50 mcg",
+          "dosage": "50 mcg"
+        }
+      ]
+    },
+    {
+      "id": "handwritten_rx_05",
+      "file": "handwritten_rx_05.txt",
+      "doc_type": "prescription",
+      "kind": "handwritten_prescription",
+      "expected_labs": [],
+      "expected_medicines": [
+        {
+          "name": "Ibuprofen 400 mg",
+          "dosage": "400 mg"
+        }
+      ]
+    }
+  ]
+}

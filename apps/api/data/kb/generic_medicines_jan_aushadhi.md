@@ -2,6 +2,8 @@
 title: Generic medicines and Jan Aushadhi
 category: generic_medicine
 source: Arogya Brain summary of Indian generic medicine guidance and Jan Aushadhi information
+reviewed_by: ""
+reviewed_at: ""
 ---
 A generic medicine has the same active salt as a brand-name medicine. It may look different and cost less, but it must meet the same quality standards. The salt name is the key to matching medicines. For example, different brands of metformin all contain the same salt.
 

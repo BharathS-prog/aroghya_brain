@@ -22,7 +22,8 @@ class StorageService:
     def __init__(self, gateway: SupabaseGateway, bucket: str, signed_url_ttl: int) -> None:
         self._gateway = gateway
         self._bucket = bucket
-        self._signed_url_ttl = signed_url_ttl
+        # Never sign a URL for longer than five minutes.
+        self._signed_url_ttl = max(1, min(int(signed_url_ttl), 300))
 
     async def upload_document(
         self,
@@ -49,7 +50,8 @@ class StorageService:
             path = path[len(prefix) :]
         return await self._gateway.create_signed_url(self._bucket, path, self._signed_url_ttl)
 
-    async def delete(self, source_file_path: str) -> None:
+    async def delete(self, source_file_path: str) -> bool:
+        """Delete one stored object. Returns True when the delete call succeeded."""
         path = source_file_path
         prefix = f"{self._bucket}/"
         if path.startswith(prefix):
@@ -57,4 +59,6 @@ class StorageService:
         try:
             await self._gateway.delete_object(self._bucket, path)
         except Exception as exc:  # noqa: BLE001 - cleanup must not mask the real error
-            logger.warning("Could not delete stored object %s: %s", path, exc)
+            logger.warning("Could not delete stored object: %s", type(exc).__name__)
+            return False
+        return True

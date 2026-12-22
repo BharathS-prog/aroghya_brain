@@ -302,7 +302,9 @@ async def test_care_plan_tamil_output_and_no_diagnostic_wording(fake_gateway):
     assert TAMIL_MARKER in output.disclaimer
     assert any(TAMIL_MARKER in item.text for item in output.simple_explanation)
     assert any(_has_tamil(item.text) for item in output.doctor_questions)
-    assert any("→" in item.text or "காலப்போக்கில்" in item.text for item in output.simple_explanation)
+    assert any(
+        "→" in item.text or "காலப்போக்கில்" in item.text for item in output.simple_explanation
+    )
     assert 5 <= len(output.doctor_questions) <= 7
     for text in _all_texts(body):
         assert contains_forbidden_medical_wording(text) is None, text

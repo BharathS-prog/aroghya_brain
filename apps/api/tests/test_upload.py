@@ -317,7 +317,7 @@ def test_signed_url_endpoint_for_owner_and_viewer(api_app, client, fake_gateway)
         assert response.status_code == 200, response.text
         body = response.json()
         assert "/storage/v1/object/sign/documents/" in body["url"]
-        assert body["expires_in"] == 3600
+        assert body["expires_in"] == 300
     assert len(fake_gateway.signed_url_requests) == 2
 
 

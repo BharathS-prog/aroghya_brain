@@ -1,0 +1,6 @@
+Handwritten prescription 3
+Patient: Patient H03
+Rx:
+1. Paracetamol 650 mg - twice daily after food
+Doctor signature: (illegible)
+[Handwritten note - OCR accuracy expected to be low]

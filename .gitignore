@@ -34,6 +34,6 @@ Thumbs.db
 *.log
 data/
 uploads/
-# Static reference data shipped with the API
+# Static reference, KB and evaluation data shipped with the API
 !apps/api/data/
-!apps/api/data/lab_ranges.json
+!apps/api/data/**

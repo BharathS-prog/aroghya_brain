@@ -2,6 +2,8 @@
 title: Levothyroxine with calcium and iron
 category: drug_interaction
 source: Arogya Brain summary of FDA levothyroxine label and thyroid medicine guidance
+reviewed_by: ""
+reviewed_at: ""
 ---
 Levothyroxine is usually taken on an empty stomach so the body can absorb it well. Calcium supplements, calcium carbonate antacids and iron tablets can bind levothyroxine in the gut. This lowers how much thyroid medicine reaches the body and can make thyroid levels drift again.
 

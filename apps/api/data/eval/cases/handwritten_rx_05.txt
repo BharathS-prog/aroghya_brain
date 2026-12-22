@@ -1,0 +1,6 @@
+Handwritten prescription 5
+Patient: Patient H05
+Rx:
+1. Ibuprofen 400 mg - twice daily after food
+Doctor signature: (illegible)
+[Handwritten note - OCR accuracy expected to be low]

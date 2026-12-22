@@ -73,6 +73,8 @@ class InteractionRule:
     mechanism: str
     when_to_ask_doctor: str
     rag_query: str
+    reviewed_by: str = ""
+    reviewed_at: str = ""
 
 
 @dataclass(frozen=True)
@@ -86,6 +88,8 @@ class ElderCautionRule:
     mechanism: str
     when_to_ask_doctor: str
     rag_query: str
+    reviewed_by: str = ""
+    reviewed_at: str = ""
 
 
 @dataclass(frozen=True)
@@ -97,6 +101,8 @@ class AllergyGroupRule:
     ingredients: tuple[str, ...]
     severity: Severity
     when_to_ask_doctor: str
+    reviewed_by: str = ""
+    reviewed_at: str = ""
 
     @property
     def allergy_label(self) -> str:
@@ -154,6 +160,8 @@ def load_interaction_data(path: Path | None = None) -> InteractionData:
                 rag_query=str(
                     item.get("rag_query") or f"{first} {second} drug interaction"
                 ).strip(),
+                reviewed_by=str(item.get("reviewed_by") or "").strip(),
+                reviewed_at=str(item.get("reviewed_at") or "").strip(),
             )
         )
 
@@ -188,6 +196,8 @@ def load_interaction_data(path: Path | None = None) -> InteractionData:
                 rag_query=str(
                     item.get("rag_query") or f"{ingredients[0]} older adults caution"
                 ).strip(),
+                reviewed_by=str(item.get("reviewed_by") or "").strip(),
+                reviewed_at=str(item.get("reviewed_at") or "").strip(),
             )
         )
 
@@ -219,6 +229,8 @@ def load_interaction_data(path: Path | None = None) -> InteractionData:
                 when_to_ask_doctor=_rule_text(
                     item, "Discuss with your doctor or pharmacist before taking it."
                 ),
+                reviewed_by=str(item.get("reviewed_by") or "").strip(),
+                reviewed_at=str(item.get("reviewed_at") or "").strip(),
             )
         )
 

@@ -1,0 +1,15 @@
+========================================================================
+CITY DIAGNOSTIC LAB (SYNTHETIC DEMO REPORT)
+Patient Name: Patient S05
+Age / Sex: 55 Years / Female
+Report date: 2026-12-03
+========================================================================
+
+TEST NAME                     RESULT      UNIT                REFERENCE RANGE      FLAG
+------------------------------------------------------------------------------------------
+TSH                           10.0        mIU/L               0.4 - 4.0            HIGH
+Hemoglobin                    11.5        g/dL                12.0 - 15.0          LOW
+------------------------------------------------------------------------------------------
+Synthetic report for Arogya Brain evaluation. Not a real person.
+
+[Scanned copy - image only in evaluation harness]

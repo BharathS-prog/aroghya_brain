@@ -4,6 +4,9 @@ import { apiFetch } from "./api";
 import type {
   AccountDeleteResponse,
   CarePlanResponse,
+  ConsentOut,
+  ConsentStatusOut,
+  ConsentWithdrawResponse,
   CostSaving,
   DocumentOut,
   EmergencyCreateResponse,
@@ -34,6 +37,7 @@ export const queryKeys = {
   extraction: (documentId: string) => ["documents", documentId, "extraction"] as const,
   documentStatus: (documentId: string) => ["documents", documentId, "status"] as const,
   medicineSafety: (familyId: string) => ["families", familyId, "medicine-safety"] as const,
+  consents: ["consents"] as const,
 };
 
 export function useFamilies() {
@@ -183,6 +187,54 @@ export function useRevokeEmergency(
         `/api/v1/families/${familyId}/members/${memberId}/emergency-summary`,
         { method: "DELETE" },
       ),
+  });
+}
+
+export function useConsents(enabled = true) {
+  return useQuery({
+    queryKey: queryKeys.consents,
+    enabled,
+    queryFn: () => apiFetch<ConsentStatusOut>("/api/v1/me/consents"),
+    retry: false,
+  });
+}
+
+export function useGrantConsent() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (noticeVersion: string) =>
+      apiFetch<ConsentOut>("/api/v1/me/consents", {
+        method: "POST",
+        body: { notice_version: noticeVersion },
+      }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.consents });
+    },
+  });
+}
+
+export function useWithdrawConsent() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () =>
+      apiFetch<ConsentWithdrawResponse>("/api/v1/me/consents", { method: "DELETE" }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.consents });
+    },
+  });
+}
+
+export function useUpdateFamily(familyId: string | undefined) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (patch: { delete_raw_uploads_after_ocr?: boolean }) =>
+      apiFetch<FamilyOut>(`/api/v1/families/${familyId}`, {
+        method: "PATCH",
+        body: patch,
+      }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.families });
+    },
   });
 }
 

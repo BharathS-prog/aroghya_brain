@@ -18,6 +18,7 @@ export interface FamilyOut {
   primary_language: string;
   created_by: string | null;
   role: string | null;
+  delete_raw_uploads_after_ocr?: boolean;
 }
 
 export interface MemberOut {
@@ -164,6 +165,8 @@ export interface TrendsResponse {
   disclaimer: string;
   degraded_agents: string[];
   errors: string[];
+  unreviewed_items?: string[];
+  review_notice?: string | null;
 }
 
 export interface Finding {
@@ -229,6 +232,8 @@ export interface MedicineSafetyResponse {
   price_note: string;
   degraded_agents: string[];
   errors: string[];
+  unreviewed_items?: string[];
+  review_notice?: string | null;
   disclaimer: string;
 }
 
@@ -276,6 +281,8 @@ export interface CarePlanResponse {
   no_reliable_reference_found: boolean;
   degraded_agents: string[];
   errors: string[];
+  unreviewed_items?: string[];
+  review_notice?: string | null;
   general_information_label: string;
 }
 
@@ -328,4 +335,28 @@ export interface AccountDeleteResponse {
   deleted_families: number;
   removed_memberships: number;
   auth_user_deleted: boolean;
+}
+
+export interface ConsentOut {
+  id: string;
+  user_id: string;
+  notice_version: string;
+  purpose: string;
+  granted: boolean;
+  granted_at: string | null;
+  withdrawn_at: string | null;
+  created_at: string | null;
+}
+
+export interface ConsentStatusOut {
+  notice_version: string;
+  active: boolean;
+  latest: ConsentOut | null;
+  history: ConsentOut[];
+}
+
+export interface ConsentWithdrawResponse {
+  withdrawn: boolean;
+  withdrawn_count: number;
+  withdrawn_at: string | null;
 }

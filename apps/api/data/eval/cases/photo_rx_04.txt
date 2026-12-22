@@ -1,0 +1,13 @@
+========================================================================
+DR. SAMPLE CLINIC (SYNTHETIC DEMO PRESCRIPTION)
+Patient Name: Patient F04
+Date: 2026-12-01
+========================================================================
+
+Rx:
+1. Tab. Metformin 500 mg - Twice daily after food
+2. Tab. Atorvastatin 10 mg - Once daily at night
+
+Synthetic prescription for Arogya Brain evaluation. Not a real person.
+
+[Phone photo - image only in evaluation harness]

@@ -111,6 +111,17 @@ export default function CarePlanPage() {
 
       {plan ? (
         <div className="space-y-4 print:space-y-2">
+          {plan.review_notice ? (
+            <div
+              role="note"
+              className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900"
+            >
+              {t("common.unreviewedNotice")}
+              {plan.unreviewed_items?.length
+                ? ` (${plan.unreviewed_items.length})`
+                : ""}
+            </div>
+          ) : null}
           <Card>
             <h2 className="text-base font-semibold text-slate-900">{t("care.explanation")}</h2>
             <ul className="mt-3 space-y-3">

@@ -35,12 +35,24 @@ class Settings(BaseSettings):
 
     # Storage
     documents_bucket: str = "documents"
-    signed_url_ttl_seconds: int = 3600
+    signed_url_ttl_seconds: int = 300
+    max_signed_url_ttl_seconds: int = 300
 
     # Upload limits
     max_upload_bytes: int = 10_000_000
+    max_image_pixels: int = 25_000_000
+    max_pdf_pages: int = 20
     allowed_upload_extensions: str = "pdf,jpg,jpeg,png,webp"
     upload_rate_limit: str = "20/hour"
+    care_plan_rate_limit: str = "30/hour"
+    emergency_rate_limit: str = "10/hour"
+    emergency_public_rate_limit: str = "60/minute"
+    # Redis URI for slowapi when running more than one API worker.
+    # Empty means in-process memory storage (one worker only).
+    rate_limit_storage_uri: str = ""
+
+    # Privacy (DPDP)
+    consent_notice_version: str = "2026-12-22"
 
     # OCR
     ocr_languages: str = "eng+tam"
@@ -48,7 +60,11 @@ class Settings(BaseSettings):
     ocr_min_text_chars: int = 20
     ocr_confirmation_threshold: float = 0.6
 
-    # LLM fallback chain (free tiers): primary -> groq -> ollama
+    # LLM fallback chain (free tiers): primary -> groq -> ollama.
+    # External providers (Gemini, Groq) are off unless explicitly enabled.
+    # Production must keep ALLOW_EXTERNAL_LLM=false unless a signed DPA and
+    # consent allow health text to leave the deployment.
+    allow_external_llm: bool = False
     llm_provider: str = "gemini"
     gemini_api_key: str = ""
     gemini_model: str = "gemini-2.5-flash"
@@ -75,6 +91,12 @@ class Settings(BaseSettings):
     @property
     def cors_origin_list(self) -> list[str]:
         return [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]
+
+    @property
+    def effective_signed_url_ttl(self) -> int:
+        """Signed URLs are capped at 5 minutes (300 seconds)."""
+        cap = max(1, min(self.max_signed_url_ttl_seconds, 300))
+        return max(1, min(self.signed_url_ttl_seconds, cap))
 
     @property
     def allowed_extensions(self) -> set[str]:

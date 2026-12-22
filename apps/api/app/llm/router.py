@@ -46,11 +46,16 @@ class LLMResult:
 
 
 def build_providers(settings: Settings) -> dict[str, LLMProvider]:
-    """Create providers that have real configuration. Missing ones are skipped."""
+    """Create providers that have real configuration. Missing ones are skipped.
+
+    External providers (Gemini, Groq) send health text off the deployment, so
+    they are only added when ``ALLOW_EXTERNAL_LLM=true``. The local Ollama
+    provider stays allowed because it runs on the same host.
+    """
     providers: dict[str, LLMProvider] = {}
-    if settings.gemini_configured:
+    if settings.allow_external_llm and settings.gemini_configured:
         providers["gemini"] = GeminiProvider(settings.gemini_api_key, settings.gemini_model)
-    if settings.groq_configured:
+    if settings.allow_external_llm and settings.groq_configured:
         providers["groq"] = GroqProvider(settings.groq_api_key, settings.groq_model)
     if settings.ollama_configured:
         providers["ollama"] = OllamaProvider(settings.ollama_base_url, settings.ollama_model)

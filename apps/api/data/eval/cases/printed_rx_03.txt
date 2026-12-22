@@ -1,0 +1,12 @@
+========================================================================
+DR. SAMPLE CLINIC (SYNTHETIC DEMO PRESCRIPTION)
+Patient Name: Patient R03
+Date: 2026-12-01
+========================================================================
+
+Rx:
+1. Tab. Thyronorm 50 mcg - Once daily empty stomach
+2. Tab. Calcium Carbonate + Vitamin D3 500 mg - Once daily after lunch
+
+Synthetic prescription for Arogya Brain evaluation. Not a real person.
+

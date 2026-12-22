@@ -26,6 +26,8 @@ from fastapi.responses import JSONResponse
 from slowapi.errors import RateLimitExceeded
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from .logging import safe_log_path
+
 logger = logging.getLogger("arogya.api.errors")
 
 
@@ -225,7 +227,7 @@ def register_exception_handlers(app: FastAPI) -> None:
                 "Application error %s on %s %s: %s",
                 exc.code,
                 request.method,
-                request.url.path,
+                safe_log_path(request.url.path),
                 exc.message,
             )
         return error_response(
@@ -264,13 +266,20 @@ def register_exception_handlers(app: FastAPI) -> None:
 
     @app.exception_handler(RateLimitExceeded)
     async def rate_limit_handler(request: Request, exc: RateLimitExceeded) -> JSONResponse:
+        retry_after = 3600
+        try:
+            expiry = int(exc.limit.limit.get_expiry())
+            if expiry > 0:
+                retry_after = expiry
+        except Exception:  # noqa: BLE001 - keep a safe default window
+            pass
         return error_response(
             request,
             status_code=429,
             code="RATE_LIMITED",
-            message="Too many uploads. Please try again later.",
+            message="Too many requests. Please try again later.",
             details={"limit": str(exc.detail)},
-            headers={"Retry-After": "3600"},
+            headers={"Retry-After": str(retry_after)},
         )
 
     @app.exception_handler(Exception)
@@ -278,7 +287,7 @@ def register_exception_handlers(app: FastAPI) -> None:
         logger.exception(
             "Unhandled error on %s %s: %s",
             request.method,
-            request.url.path,
+            safe_log_path(request.url.path),
             type(exc).__name__,
         )
         return error_response(

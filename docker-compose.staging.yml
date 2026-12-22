@@ -1,0 +1,84 @@
+name: arogya-brain-staging
+
+# Single-host staging stack. Fill .env.staging on the host (never commit it).
+# Publish only to 127.0.0.1; put a TLS reverse proxy/load balancer in front.
+services:
+  api:
+    build:
+      context: ./apps/api
+    image: arogya-api:${IMAGE_TAG:-staging}
+    env_file:
+      - .env.staging
+    environment:
+      APP_ENV: staging
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      ALLOW_EXTERNAL_LLM: "false"
+      SIGNED_URL_TTL_SECONDS: "300"
+      MAX_IMAGE_PIXELS: ${MAX_IMAGE_PIXELS:-25000000}
+      MAX_PDF_PAGES: ${MAX_PDF_PAGES:-20}
+      RATE_LIMIT_STORAGE_URI: redis://redis:6379/0
+      DOCUMENTS_BUCKET: ${DOCUMENTS_BUCKET:-documents}
+    command:
+      - uvicorn
+      - app.main:app
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8001"
+      - --workers
+      - "2"
+      - --proxy-headers
+      - --forwarded-allow-ips=*
+    ports:
+      - "127.0.0.1:${API_PORT:-8001}:8001"
+    tmpfs:
+      - /tmp:size=512m
+    depends_on:
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/api/health', timeout=3)"
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 40s
+    restart: unless-stopped
+
+  web:
+    build:
+      context: ./apps/web
+      target: production
+      args:
+        VITE_API_URL: ${VITE_API_URL:-/api}
+        VITE_SUPABASE_URL: ${VITE_SUPABASE_URL:-}
+        VITE_SUPABASE_ANON_KEY: ${VITE_SUPABASE_ANON_KEY:-}
+    image: arogya-web:${IMAGE_TAG:-staging}
+    ports:
+      - "127.0.0.1:${WEB_PORT:-8080}:8080"
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+
+  redis:
+    image: redis:7.4-alpine
+    command:
+      - redis-server
+      - --save
+      - ""
+      - --appendonly
+      - "no"
+      - --maxmemory
+      - 64mb
+      - --maxmemory-policy
+      - allkeys-lru
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    restart: unless-stopped

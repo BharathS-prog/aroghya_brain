@@ -1,0 +1,13 @@
+========================================================================
+மாதிரி மருத்துவர் கிளினிக் (செயற்கை சீட்டு)
+Patient Name: Patient T05
+Date: 2026-12-01
+========================================================================
+
+Rx:
+1. Tab. Amlodipine 5 mg - Once daily morning
+2. Tab. Paracetamol 650 mg - Only for fever
+
+Synthetic prescription for Arogya Brain evaluation. Not a real person.
+
+மருந்து சாப்பிட்ட பிறகு தண்ணீர் குடிக்கவும்.

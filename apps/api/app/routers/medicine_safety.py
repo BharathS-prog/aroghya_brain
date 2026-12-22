@@ -7,6 +7,11 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Request
 
+from ..agents.clinical_review import (
+    review_status,
+    unreviewed_interaction_rules,
+    unreviewed_kb_notes,
+)
 from ..agents.cost_saver import CostSaverAgent
 from ..agents.medicine_safety import MedicineSafetyAgent
 from ..agents.state import (
@@ -65,6 +70,18 @@ async def get_family_medicine_safety(
     cost_result = await CostSaverAgent().analyze(members=members, medications=medications)
     cost_output = cost_result.output or CostSaverOutput()
 
+    has_citations = any(finding.citations for finding in safety_output.findings) or any(
+        medicine.citations
+        for member_matrix in safety_output.interaction_matrix
+        for medicine in member_matrix.medicines
+    )
+    unreviewed: list[str] = []
+    if safety_output.findings:
+        unreviewed.extend(unreviewed_interaction_rules())
+    if has_citations:
+        unreviewed.extend(unreviewed_kb_notes())
+    unreviewed_items, review_notice = review_status(unreviewed)
+
     return MedicineSafetyResponse(
         family_id=str(family_id),
         findings=safety_output.findings,
@@ -75,4 +92,6 @@ async def get_family_medicine_safety(
         price_note=cost_output.price_note,
         degraded_agents=_dedupe([*safety_result.degraded_agents, *cost_result.degraded_agents]),
         errors=_dedupe([*safety_result.errors, *cost_result.errors]),
+        unreviewed_items=unreviewed_items,
+        review_notice=review_notice,
     )

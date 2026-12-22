@@ -1,11 +1,11 @@
-"""Signed-in user routes for Phase 6: data export and account deletion."""
+"""Signed-in user routes: consents, data export and account deletion."""
 
 from __future__ import annotations
 
 from datetime import UTC, datetime
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, Request, status
 
 from ..config import Settings
 from ..deps import (
@@ -15,8 +15,14 @@ from ..deps import (
     get_current_user,
     get_supabase,
 )
-from ..errors import ForbiddenError
-from ..schemas import AccountDeleteResponse
+from ..errors import ForbiddenError, ValidationAppError
+from ..schemas import (
+    AccountDeleteResponse,
+    ConsentGrantRequest,
+    ConsentOut,
+    ConsentStatusOut,
+    ConsentWithdrawResponse,
+)
 from ..services.storage import StorageService
 from ..supabase import SupabaseGateway
 
@@ -25,6 +31,10 @@ router = APIRouter(tags=["me"])
 CurrentUser = Annotated[AuthUser, Depends(get_current_user)]
 Gateway = Annotated[SupabaseGateway, Depends(get_supabase)]
 AdminDelete = Annotated[AuthAdmin, Depends(get_auth_admin)]
+
+
+def _now_iso() -> str:
+    return datetime.now(UTC).isoformat()
 
 
 async def _user_families(gateway: SupabaseGateway, user_id: str) -> list[dict[str, Any]]:
@@ -56,6 +66,99 @@ async def _user_families(gateway: SupabaseGateway, user_id: str) -> list[dict[st
     return [{**row, "role": "owner"} for row in owned]
 
 
+async def _consent_rows(gateway: SupabaseGateway, user_id: str) -> list[dict[str, Any]]:
+    rows = await gateway.select(
+        "consents",
+        columns="*",
+        eq={"user_id": user_id},
+        order="created_at.desc",
+    )
+    return sorted(rows, key=lambda row: str(row.get("created_at") or ""), reverse=True)
+
+
+# ---------------------------------------------------------------------------
+# DPDP consents: read status, grant a notice version, withdraw
+# ---------------------------------------------------------------------------
+@router.get("/me/consents", response_model=ConsentStatusOut)
+async def get_my_consents(
+    request: Request,
+    user: CurrentUser,
+    gateway: Gateway,
+) -> ConsentStatusOut:
+    settings: Settings = request.app.state.settings
+    rows = await _consent_rows(gateway, user.id)
+    latest = ConsentOut.model_validate(rows[0]) if rows else None
+    active = bool(
+        latest is not None
+        and latest.granted
+        and latest.withdrawn_at is None
+        and latest.notice_version == settings.consent_notice_version
+    )
+    return ConsentStatusOut(
+        notice_version=settings.consent_notice_version,
+        active=active,
+        latest=latest,
+        history=[ConsentOut.model_validate(row) for row in rows],
+    )
+
+
+@router.post("/me/consents", response_model=ConsentOut, status_code=status.HTTP_201_CREATED)
+async def grant_my_consent(
+    payload: ConsentGrantRequest,
+    request: Request,
+    user: CurrentUser,
+    gateway: Gateway,
+) -> ConsentOut:
+    settings: Settings = request.app.state.settings
+    if payload.notice_version != settings.consent_notice_version:
+        raise ValidationAppError(
+            "The consent notice has changed. Reload the notice and try again.",
+            details={"current_notice_version": settings.consent_notice_version},
+        )
+    now = _now_iso()
+    # A new grant supersedes any older active consent row.
+    await gateway.update(
+        "consents",
+        {"withdrawn_at": now},
+        eq={"user_id": user.id, "withdrawn_at": None},
+    )
+    inserted = await gateway.insert(
+        "consents",
+        {
+            "user_id": user.id,
+            "notice_version": payload.notice_version,
+            "purpose": payload.purpose,
+            "granted": True,
+            "granted_at": now,
+            "withdrawn_at": None,
+        },
+    )
+    if not inserted:
+        raise ValidationAppError("The consent could not be recorded.")
+    return ConsentOut.model_validate(inserted[0])
+
+
+@router.delete("/me/consents", response_model=ConsentWithdrawResponse)
+async def withdraw_my_consent(
+    user: CurrentUser,
+    gateway: Gateway,
+) -> ConsentWithdrawResponse:
+    now = _now_iso()
+    updated = await gateway.update(
+        "consents",
+        {"withdrawn_at": now},
+        eq={"user_id": user.id, "withdrawn_at": None},
+    )
+    return ConsentWithdrawResponse(
+        withdrawn=bool(updated),
+        withdrawn_count=len(updated),
+        withdrawn_at=now if updated else None,
+    )
+
+
+# ---------------------------------------------------------------------------
+# Data export (portability) and account deletion (erasure)
+# ---------------------------------------------------------------------------
 @router.get("/me/export")
 async def export_my_data(user: CurrentUser, gateway: Gateway) -> dict[str, Any]:
     """Export the signed-in user's family health data as one JSON document."""
@@ -74,6 +177,12 @@ async def export_my_data(user: CurrentUser, gateway: Gateway) -> dict[str, Any]:
         lab_results = await gateway.select("lab_results", columns="*", eq=scope)
         medications = await gateway.select("medications", columns="*", eq=scope)
         reminders = await gateway.select("reminders", columns="*", eq=scope)
+        vitals = await gateway.select("vitals", columns="*", eq=scope)
+        memories = await gateway.select(
+            "memory_embeddings",
+            columns="id,member_id,source_type,source_id,content,metadata,created_at",
+            eq=scope,
+        )
         emergency_links = await gateway.select(
             "emergency_share_links",
             columns="id,family_id,member_id,expires_at,revoked_at,created_at",
@@ -92,13 +201,17 @@ async def export_my_data(user: CurrentUser, gateway: Gateway) -> dict[str, Any]:
                 "lab_results": lab_results,
                 "medications": medications,
                 "reminders": reminders,
+                "vitals": vitals,
+                "memories": memories,
                 "emergency_links": emergency_links,
                 "emergency_access_logs": access_logs,
             }
         )
+    consents = await _consent_rows(gateway, user.id)
     return {
         "exported_at": datetime.now(UTC).isoformat(),
         "user": {"id": user.id, "email": user.email},
+        "consents": consents,
         "families": exported_families,
     }
 
@@ -112,10 +225,11 @@ async def delete_my_data(
 ) -> AccountDeleteResponse:
     """Delete the user's health data and the Supabase Auth account.
 
-    Owned families are deleted (their rows cascade) together with their stored
-    files. For other families the user's membership row is removed and any
-    family_members link to the user is cleared. The Auth user is deleted last
-    with the service role key.
+    Owned families are deleted (their rows, lab results, reminders, memories
+    with embeddings, emergency links/logs and stored files). For other families
+    the user's membership row is removed and any family_members link to the
+    user is cleared. Consent records are deleted. The Auth user is deleted
+    last with the service role key.
     """
     families = await _user_families(gateway, user.id)
     owned_ids = {
@@ -124,7 +238,7 @@ async def delete_my_data(
         if family.get("role") == "owner" or family.get("created_by") == user.id
     }
     settings: Settings = request.app.state.settings
-    storage = StorageService(gateway, settings.documents_bucket, settings.signed_url_ttl_seconds)
+    storage = StorageService(gateway, settings.documents_bucket, settings.effective_signed_url_ttl)
 
     stored_paths: dict[str, list[str]] = {}
     for family_id in owned_ids:
@@ -172,6 +286,8 @@ async def delete_my_data(
             )
             removed_memberships += len(removed)
 
+    # Erasure includes consent records and any remaining personal rows.
+    await gateway.delete("consents", eq={"user_id": user.id})
     await admin_delete(user.id)
     return AccountDeleteResponse(
         deleted=True,

@@ -1,0 +1,14 @@
+========================================================================
+CITY DIAGNOSTIC LAB (SYNTHETIC DEMO REPORT)
+Patient Name: Patient P03
+Age / Sex: 72 Years / Female
+Report date: 2026-11-22
+========================================================================
+
+TEST NAME                     RESULT      UNIT                REFERENCE RANGE      FLAG
+------------------------------------------------------------------------------------------
+Serum Creatinine              1.6         mg/dL               0.7 - 1.3            HIGH
+eGFR (CKD-EPI)                55          mL/min/1.73m2       > 90                 LOW
+------------------------------------------------------------------------------------------
+Synthetic report for Arogya Brain evaluation. Not a real person.
+

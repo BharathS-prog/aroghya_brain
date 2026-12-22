@@ -225,6 +225,8 @@ class MedicineSafetyResponse(BaseModel):
     price_note: str = "All prices are approximate and may vary by pharmacy, pack size and city."
     degraded_agents: list[str] = Field(default_factory=list)
     errors: list[str] = Field(default_factory=list)
+    unreviewed_items: list[str] = Field(default_factory=list)
+    review_notice: str | None = None
     disclaimer: str = (
         "Arogya Brain is not a doctor. These are safety notes for discussion only, "
         "not a diagnosis or prescription. Do not start, stop or change any medicine "
@@ -352,6 +354,8 @@ class TrendRiskResponse(TrendRiskOutput):
 
     degraded_agents: list[str] = Field(default_factory=list)
     errors: list[str] = Field(default_factory=list)
+    unreviewed_items: list[str] = Field(default_factory=list)
+    review_notice: str | None = None
     disclaimer: str = GUIDANCE_LINE_EN
 
 
@@ -410,6 +414,8 @@ class CarePlanResponse(CarePlanOutput):
 
     degraded_agents: list[str] = Field(default_factory=list)
     errors: list[str] = Field(default_factory=list)
+    unreviewed_items: list[str] = Field(default_factory=list)
+    review_notice: str | None = None
     general_information_label: str = GENERAL_INFORMATION_LABEL
 
 

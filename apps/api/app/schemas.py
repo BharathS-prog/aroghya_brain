@@ -56,6 +56,7 @@ class FamilyCreate(_RequestModel):
 class FamilyUpdate(_RequestModel):
     name: str | None = Field(default=None, min_length=1, max_length=120)
     primary_language: PrimaryLanguage | None = None
+    delete_raw_uploads_after_ocr: bool | None = None
 
     @field_validator("name")
     @classmethod
@@ -75,6 +76,11 @@ class FamilyUpdate(_RequestModel):
             raise ValueError("Family name cannot be null.")
         if "primary_language" in self.model_fields_set and self.primary_language is None:
             raise ValueError("Primary language cannot be null.")
+        if (
+            "delete_raw_uploads_after_ocr" in self.model_fields_set
+            and self.delete_raw_uploads_after_ocr is None
+        ):
+            raise ValueError("delete_raw_uploads_after_ocr cannot be null.")
         return self
 
 
@@ -83,6 +89,7 @@ class FamilyOut(_ResponseModel):
     name: str
     primary_language: str = "en"
     created_by: str | None = None
+    delete_raw_uploads_after_ocr: bool = False
     created_at: datetime | None = None
     updated_at: datetime | None = None
     role: str | None = None
@@ -383,3 +390,35 @@ class AccountDeleteResponse(_ResponseModel):
     deleted_families: int = 0
     removed_memberships: int = 0
     auth_user_deleted: bool = True
+
+
+# ---------------------------------------------------------------------------
+# Privacy: versioned consent records (DPDP)
+# ---------------------------------------------------------------------------
+class ConsentGrantRequest(_RequestModel):
+    notice_version: str = Field(min_length=1, max_length=40)
+    purpose: Literal["health_data_processing"] = "health_data_processing"
+
+
+class ConsentOut(_ResponseModel):
+    id: str
+    user_id: str
+    notice_version: str
+    purpose: str
+    granted: bool = True
+    granted_at: datetime | None = None
+    withdrawn_at: datetime | None = None
+    created_at: datetime | None = None
+
+
+class ConsentStatusOut(_ResponseModel):
+    notice_version: str
+    active: bool = False
+    latest: ConsentOut | None = None
+    history: list[ConsentOut] = Field(default_factory=list)
+
+
+class ConsentWithdrawResponse(_ResponseModel):
+    withdrawn: bool = True
+    withdrawn_count: int = 0
+    withdrawn_at: datetime | None = None

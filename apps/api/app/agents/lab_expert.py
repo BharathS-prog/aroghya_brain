@@ -50,6 +50,8 @@ class TestRange:
     unit: str | None
     aliases: tuple[str, ...]
     ranges: tuple[RangeRule, ...]
+    reviewed_by: str = ""
+    reviewed_at: str = ""
 
 
 def _normalize_name(value: str) -> str:
@@ -113,6 +115,8 @@ class LabRangeTable:
                     unit=item.get("unit"),
                     aliases=tuple(str(alias) for alias in item.get("aliases", [])),
                     ranges=rules,
+                    reviewed_by=str(item.get("reviewed_by") or "").strip(),
+                    reviewed_at=str(item.get("reviewed_at") or "").strip(),
                 )
             )
         return cls(tests)

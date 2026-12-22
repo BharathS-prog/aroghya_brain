@@ -1,0 +1,12 @@
+========================================================================
+DR. SAMPLE CLINIC (SYNTHETIC DEMO PRESCRIPTION)
+Patient Name: Patient R04
+Date: 2026-12-01
+========================================================================
+
+Rx:
+1. Tab. Atorvastatin 10 mg - Once daily at night
+2. Tab. Ibuprofen 400 mg - Only if knee pain is severe
+
+Synthetic prescription for Arogya Brain evaluation. Not a real person.
+

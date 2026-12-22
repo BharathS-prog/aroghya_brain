@@ -1,0 +1,14 @@
+========================================================================
+CITY DIAGNOSTIC LAB (SYNTHETIC DEMO REPORT)
+Patient Name: Patient P02
+Age / Sex: 54 Years / Female
+Report date: 2026-11-20
+========================================================================
+
+TEST NAME                     RESULT      UNIT                REFERENCE RANGE      FLAG
+------------------------------------------------------------------------------------------
+TSH                           8.6         mIU/L               0.4 - 4.0            HIGH
+Hemoglobin                    11.2        g/dL                12.0 - 15.0          LOW
+------------------------------------------------------------------------------------------
+Synthetic report for Arogya Brain evaluation. Not a real person.
+
