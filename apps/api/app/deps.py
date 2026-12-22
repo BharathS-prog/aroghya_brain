@@ -126,6 +126,38 @@ async def get_public_gateway(request: Request) -> SupabaseGateway:
     return build_gateway(settings, settings.supabase_anon_key)
 
 
+async def get_admin_gateway(request: Request) -> SupabaseGateway:
+    """Service-role gateway for webhooks, invite redemption and admin metrics.
+
+    It bypasses RLS, so only server-side trusted flows may use it. The key is
+    never sent to a browser.
+    """
+    settings: Settings = getattr(request.app.state, "settings", None) or get_settings()
+    if not settings.supabase_service_configured:
+        raise SupabaseNotConfiguredError(
+            "This server flow needs SUPABASE_SERVICE_ROLE_KEY on the API server."
+        )
+    return build_gateway(settings, settings.supabase_service_role_key)
+
+
+def is_admin_user(user: AuthUser, settings: Settings) -> bool:
+    """True only for configured admin emails or user ids."""
+    if user.id in settings.admin_user_id_set:
+        return True
+    email = (user.email or "").strip().lower()
+    return bool(email and email in settings.admin_email_set)
+
+
+async def require_admin_user(
+    request: Request,
+    user: Annotated[AuthUser, Depends(get_current_user)],
+) -> AuthUser:
+    settings: Settings = getattr(request.app.state, "settings", None) or get_settings()
+    if not is_admin_user(user, settings):
+        raise ForbiddenError("Admin access is required.")
+    return user
+
+
 async def get_auth_admin(request: Request) -> AuthAdmin:
     """Return a callable that deletes one Supabase Auth user.
 

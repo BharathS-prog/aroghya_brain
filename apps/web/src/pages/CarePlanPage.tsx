@@ -12,6 +12,7 @@ import {
   LoadingState,
   PageHeader,
 } from "../components/ui";
+import { apiFetch } from "../lib/api";
 import { memberLabel } from "../lib/format";
 import { useCarePlan, useMember, useMemberReminders } from "../lib/hooks";
 import type { CarePlanResponse } from "../lib/types";
@@ -27,6 +28,21 @@ export default function CarePlanPage() {
   const carePlanMutation = useCarePlan(familyId ?? undefined, memberId);
   const [plan, setPlan] = useState<CarePlanResponse | null>(null);
   const [copyStatus, setCopyStatus] = useState<string | null>(null);
+  const [optOutError, setOptOutError] = useState<string | null>(null);
+
+  const toggleReminderOptOut = async (reminderId: string, optedOut: boolean) => {
+    if (!familyId || !memberId) return;
+    setOptOutError(null);
+    try {
+      await apiFetch(
+        `/api/v1/families/${familyId}/members/${memberId}/reminders/${reminderId}`,
+        { method: "PATCH", body: { opted_out: optedOut } },
+      );
+      await remindersQuery.refetch();
+    } catch {
+      setOptOutError(t("care.optOutError"));
+    }
+  };
 
   if (familyLoading || memberQuery.isLoading) {
     return <LoadingState />;
@@ -225,19 +241,41 @@ export default function CarePlanPage() {
         ) : storedReminders.length === 0 ? (
           <p className="mt-2 text-sm text-slate-600">{t("care.noStoredReminders")}</p>
         ) : (
-          <ul className="mt-3 space-y-2">
-            {storedReminders.map((reminder) => (
-              <li
-                key={reminder.id}
-                className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm"
-              >
-                <p className="font-medium text-slate-900">{reminder.title}</p>
-                <p className="text-xs text-slate-600">
-                  {reminder.schedule_description ?? reminder.schedule_cron}
-                </p>
-              </li>
-            ))}
-          </ul>
+          <>
+            {optOutError ? (
+              <p role="alert" className="mt-2 text-sm text-red-800">
+                {optOutError}
+              </p>
+            ) : null}
+            <ul className="mt-3 space-y-2">
+              {storedReminders.map((reminder) => (
+                <li
+                  key={reminder.id}
+                  className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <p className="font-medium text-slate-900">{reminder.title}</p>
+                      <p className="text-xs text-slate-600">
+                        {reminder.schedule_description ?? reminder.schedule_cron}
+                      </p>
+                    </div>
+                    <label className="flex items-center gap-2 text-xs font-medium text-slate-700">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(reminder.opted_out)}
+                        onChange={(event) =>
+                          void toggleReminderOptOut(reminder.id, event.target.checked)
+                        }
+                        className="h-4 w-4 rounded border-slate-300"
+                      />
+                      {t("care.optOut")}
+                    </label>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </>
         )}
       </Card>
     </div>

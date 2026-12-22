@@ -23,7 +23,7 @@ Steps per project:
 
 1. Create the project in the chosen region and save the project URL, anon key, service-role key, and JWT secret (or use JWKS verification with the legacy secret empty).
 2. Apply migrations in order with the Supabase CLI or SQL editor:
-   `001_init.sql` through `008_phase7_privacy.sql`. Check each file's statement count / parse before running.
+   `001_init.sql` through `009_phase8_pilot.sql`. Check each file's statement count / parse before running. Migration 009 seeds the pilot plans and creates invite codes, pilot profiles, WhatsApp links, short links, feedback events and reminder delivery tables.
 3. Confirm RLS is enabled and forced on every family table, `knowledge_chunks` and `consents`. Confirm `emergency_share_links` has owner-only insert/update and no delete grant to authenticated.
 4. Confirm the `documents` bucket exists and is private.
 5. In staging only, run `supabase/seed.sql`; create the demo user in Auth if you need the full demo family.
@@ -45,13 +45,19 @@ Required API variables (see `.env.example` for the full list):
 - `RATE_LIMIT_STORAGE_URI=redis://redis:6379/0` when running more than one API worker
 - `ALLOW_EXTERNAL_LLM=false`
 - `CONSENT_NOTICE_VERSION=2026-12-22`
-- `CORS_ORIGINS=https://your-web-origin`, `PUBLIC_BASE_URL=https://api.your-domain`
+- `CORS_ORIGINS=https://your-web-origin`, `PUBLIC_BASE_URL=https://api.your-domain`, `WEB_APP_BASE_URL=https://your-web-origin`
+- Phase 8 pilot: `SUPPORT_EMAIL`, `ADMIN_EMAILS` / `ADMIN_USER_IDS` (admin metrics and reminder run only)
+- Phase 8 payments (test mode only): `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`, `RAZORPAY_TEST_MODE=true`, `RAZORPAY_MONTHLY_PLAN_ID`, `RAZORPAY_YEARLY_PLAN_ID` (or set `razorpay_plan_id` on the `plans` rows). Live mode is blocked with 503.
+- Phase 8 WhatsApp (optional, default off): `WHATSAPP_UPLOAD_ENABLED=false`, `WHATSAPP_REMINDERS_ENABLED=false`, `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_APP_SECRET`, `WHATSAPP_WEBHOOK_VERIFY_TOKEN`, `WHATSAPP_API_BASE`
+- Phase 8 reminder email: `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`
+- See `docs/runbook.md` for pilot setup, invite codes, webhook setup, quiet hours and support steps.
 
 Web build variables (baked at build time by Vite; anon key only, never the service-role key):
 
 - `VITE_API_URL`
 - `VITE_SUPABASE_URL`
 - `VITE_SUPABASE_ANON_KEY`
+- `VITE_SUPPORT_EMAIL` (shown on the support page; defaults to `support@arogyabrain.local`)
 
 Keep `.env.staging` / `.env.production` on the deploy host only. Run `pre-commit install` so `gitleaks` scans staged changes before every commit; CI runs the same scan.
 
@@ -111,7 +117,12 @@ Pin base images, actions, and dev tool versions when updating; `apps/web/package
 
 ## 7. Post-deploy checklist
 
-- [ ] Separate Supabase project confirmed; migrations 001-008 applied; RLS verified
+- [ ] Separate Supabase project confirmed; migrations 001-009 applied; RLS verified
+- [ ] Pilot plans seeded; invite codes created for the pilot; admin emails/user ids set
+- [ ] Razorpay test-mode plan ids and webhook configured (`/api/v1/webhooks/razorpay`); test webhook accepted and bad signature rejected
+- [ ] WhatsApp flags intentionally off or configured with verified templates and webhook signature secret
+- [ ] SMTP reminder sender configured; quiet hours and per-reminder opt-out checked
+- [ ] Support email set; `/support` and `/status` pages reachable; `/admin/metrics` shows 403 for non-admins and no health content
 - [ ] `documents` bucket private; signed URL TTL test returns 300 seconds
 - [ ] `ALLOW_EXTERNAL_LLM=false`; `/api/health` shows `external_llm_allowed: false` and `rate_limit_storage: "redis"` (multi-worker)
 - [ ] `RATE_LIMIT_STORAGE_URI` set and Redis not publicly exposed

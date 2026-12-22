@@ -207,6 +207,8 @@ class SupabaseGateway:
         self,
         table: str,
         rows: dict[str, Any] | list[dict[str, Any]],
+        *,
+        returning: bool = True,
     ) -> list[dict[str, Any]]:
         payload = rows if isinstance(rows, list) else [rows]
         response = await self._request(
@@ -215,9 +217,11 @@ class SupabaseGateway:
             json_body=payload,
             extra_headers={
                 "Content-Type": "application/json",
-                "Prefer": "return=representation",
+                "Prefer": "return=representation" if returning else "return=minimal",
             },
         )
+        if not returning:
+            return []
         data = self._json(response)
         if isinstance(data, list):
             return data

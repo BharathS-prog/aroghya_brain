@@ -134,15 +134,26 @@ class RequestIDMiddleware(BaseHTTPMiddleware):
         status_code = 500
         safe_path = safe_log_path(request.url.path)
 
+        metrics = getattr(request.app.state, "error_metrics", None)
+
+        def _record_metric(code: int) -> None:
+            if metrics is not None and code >= 400:
+                try:
+                    metrics.record(request.url.path, code)
+                except Exception:  # noqa: BLE001 - metrics must never break a request
+                    pass
+
         try:
             response = await call_next(request)
             status_code = response.status_code
+            _record_metric(status_code)
             response.headers["X-Request-ID"] = request_id
             for name, value in SECURITY_HEADERS.items():
                 response.headers.setdefault(name, value)
             return response
         except Exception:
             status_code = 500
+            _record_metric(status_code)
             logger.exception(
                 "Request failed",
                 extra={

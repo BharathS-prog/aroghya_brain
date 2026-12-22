@@ -13,7 +13,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.config import Settings
-from app.deps import get_auth_admin, get_public_gateway, get_supabase
+from app.deps import get_admin_gateway, get_auth_admin, get_public_gateway, get_supabase
 from app.errors import DatabaseError, StorageError
 from app.llm.base import LLMProviderError, parse_json_output
 from app.llm.router import LLMRouter
@@ -147,6 +147,7 @@ class FakeSupabaseGateway:
         self.deleted_objects: list[tuple[str, str]] = []
         self.rpc_calls: list[tuple[str, dict[str, Any]]] = []
         self.deleted_auth_users: list[str] = []
+        self.current_user_id: str | None = None
 
     def add(self, table: str, **row: Any) -> dict[str, Any]:
         data = dict(row)
@@ -191,7 +192,11 @@ class FakeSupabaseGateway:
         return rows
 
     async def insert(
-        self, table: str, rows: dict[str, Any] | list[dict[str, Any]]
+        self,
+        table: str,
+        rows: dict[str, Any] | list[dict[str, Any]],
+        *,
+        returning: bool = True,
     ) -> list[dict[str, Any]]:
         payload = rows if isinstance(rows, list) else [rows]
         created: list[dict[str, Any]] = []
@@ -215,7 +220,7 @@ class FakeSupabaseGateway:
             row.setdefault("updated_at", now_iso())
             self.tables[table].append(row)
             created.append(dict(row))
-        return created
+        return created if returning else []
 
     async def update(
         self,
@@ -285,6 +290,8 @@ class FakeSupabaseGateway:
             return self._get_emergency_summary(params)
         if function == "review_document_extraction":
             return self._review_document_extraction(params)
+        if function == "redeem_invite_code":
+            return self._redeem_invite_code(params)
         if function != "save_document_extraction":
             raise _DatabaseError(f"Unknown RPC function: {function}")
         family_id = params.get("p_family_id")
@@ -588,6 +595,70 @@ class FakeSupabaseGateway:
             "generated_at": now_iso(),
         }
 
+    def _redeem_invite_code(self, params: dict[str, Any]) -> dict[str, Any]:
+        user_id = self.current_user_id
+        if not user_id:
+            return {"ok": False, "error": "not_authenticated", "message": "Sign in first."}
+        code = str(params.get("p_code") or "").strip().upper()
+        if not code:
+            return {"ok": False, "error": "invite_invalid", "message": "Enter a code."}
+        if any(row.get("user_id") == user_id for row in self.tables.get("pilot_profiles", [])):
+            return {
+                "ok": False,
+                "error": "already_enrolled",
+                "message": "This account already has a pilot plan.",
+            }
+        invite = next(
+            (row for row in self.tables.get("invite_codes", []) if row.get("code") == code),
+            None,
+        )
+        if invite is None or not invite.get("is_active", True):
+            return {
+                "ok": False,
+                "error": "invite_invalid",
+                "message": "This invite code is not valid.",
+            }
+        raw_expiry = invite.get("expires_at")
+        if raw_expiry:
+            expiry = (
+                raw_expiry
+                if isinstance(raw_expiry, datetime)
+                else datetime.fromisoformat(str(raw_expiry).replace("Z", "+00:00"))
+            )
+            if expiry.tzinfo is None:
+                expiry = expiry.replace(tzinfo=UTC)
+            if expiry < datetime.now(UTC):
+                return {
+                    "ok": False,
+                    "error": "invite_expired",
+                    "message": "This invite code has expired.",
+                }
+        if int(invite.get("uses") or 0) >= int(invite.get("max_uses") or 0):
+            return {
+                "ok": False,
+                "error": "invite_used",
+                "message": "This invite code has reached its limit.",
+            }
+        invite["uses"] = int(invite.get("uses") or 0) + 1
+        plan_code = str(invite.get("plan_code") or "free_pilot")
+        self.tables.setdefault("pilot_profiles", []).append(
+            {
+                "user_id": user_id,
+                "email": f"{user_id}@test.local",
+                "plan_code": plan_code,
+                "plan_status": "free_pilot" if plan_code == "free_pilot" else "pending_payment",
+                "onboarding_step": 0,
+                "onboarding_complete": False,
+                "quiet_hours_start": "21:00",
+                "quiet_hours_end": "08:00",
+                "email_opt_in": True,
+                "whatsapp_opt_in": False,
+                "created_at": now_iso(),
+                "updated_at": now_iso(),
+            }
+        )
+        return {"ok": True, "plan_code": plan_code, "invite_code": code}
+
     async def upload_object(
         self,
         bucket: str,
@@ -782,6 +853,7 @@ def api_app(test_settings, fake_gateway):
     application = create_app(test_settings)
     application.dependency_overrides[get_supabase] = lambda: fake_gateway
     application.dependency_overrides[get_public_gateway] = lambda: fake_gateway
+    application.dependency_overrides[get_admin_gateway] = lambda: fake_gateway
 
     async def _fake_admin_delete(user_id: str) -> None:
         fake_gateway.deleted_auth_users.append(user_id)

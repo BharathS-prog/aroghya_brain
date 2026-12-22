@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 
 import { clearConsent, useAuth } from "../auth/AuthContext";
+import ReminderPreferences from "../components/ReminderPreferences";
 import { Button, Card, ErrorState, LoadingState, PageHeader } from "../components/ui";
 import { applyLanguage, currentLanguage } from "../i18n";
 import { errorCode } from "../lib/api";
@@ -231,6 +232,8 @@ export default function SettingsPage() {
             ) : null}
           </Card>
         ) : null}
+
+        <ReminderPreferences />
 
         <Card>
           <h2 className="text-base font-semibold text-slate-900">{t("settings.exportTitle")}</h2>

@@ -296,6 +296,8 @@ export interface StoredReminder {
   schedule_description: string | null;
   channel: string;
   is_active: boolean;
+  opted_out?: boolean;
+  last_delivered_at?: string | null;
 }
 
 export interface EmergencySummary {
@@ -359,4 +361,66 @@ export interface ConsentWithdrawResponse {
   withdrawn: boolean;
   withdrawn_count: number;
   withdrawn_at: string | null;
+}
+
+export interface PlanOut {
+  code: string;
+  name: string;
+  price_inr: number;
+  billing_period: string;
+  max_members: number;
+  max_uploads_per_month: number;
+  is_active: boolean;
+}
+
+export interface UsageOut {
+  members: number;
+  uploads_this_month: number;
+  max_members: number | null;
+  max_uploads_per_month: number | null;
+}
+
+export interface PilotProfileOut {
+  user_id: string;
+  email: string | null;
+  plan_code: string;
+  plan_status: string;
+  onboarding_step: number;
+  onboarding_complete: boolean;
+  quiet_hours_start: string;
+  quiet_hours_end: string;
+  email_opt_in: boolean;
+  whatsapp_opt_in: boolean;
+  gstin: string | null;
+  legal_name: string | null;
+  billing_address: string | null;
+  billing_state: string | null;
+  billing_postal_code: string | null;
+  razorpay_subscription_id: string | null;
+  plan: PlanOut | null;
+  usage: UsageOut | null;
+  support_email: string | null;
+}
+
+export interface SubscriptionOut {
+  subscription_id: string;
+  plan_code: string;
+  status: string;
+  key_id: string | null;
+  short_url: string | null;
+  test_mode: boolean;
+  message: string | null;
+}
+
+export interface FeedbackResponse {
+  recorded: boolean;
+}
+
+export interface WhatsAppLinkOut {
+  id: string;
+  phone: string;
+  family_id: string;
+  member_id: string;
+  verified: boolean;
+  created_at: string | null;
 }

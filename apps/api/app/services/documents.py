@@ -173,6 +173,39 @@ def _validate_and_strip_image(data: bytes, extension: str, settings: Settings) -
     return output.getvalue()
 
 
+def combine_images_to_pdf(
+    images: list[tuple[bytes, str]],
+    settings: Settings,
+) -> bytes:
+    """Validate each page image and combine them into one PDF document."""
+    if not images:
+        raise ValidationAppError("Add at least one page image.")
+    if len(images) > settings.max_pdf_pages:
+        raise ValidationAppError(
+            f"The report has {len(images)} pages; the limit is {settings.max_pdf_pages}.",
+            details={"pages": len(images), "max_pages": settings.max_pdf_pages},
+        )
+    frames: list[Image.Image] = []
+    for data, extension in images:
+        normalized = _normalize_extension(extension.lower().lstrip("."))
+        if normalized not in IMAGE_FORMATS:
+            raise UnsupportedFileError(
+                "Multi-page upload accepts JPG, PNG or WEBP images. Upload a PDF as one file."
+            )
+        cleaned = validate_and_clean_upload(data, normalized, settings)
+        with Image.open(io.BytesIO(cleaned)) as opened:
+            frames.append(opened.convert("RGB").copy())
+    output = io.BytesIO()
+    frames[0].save(
+        output,
+        format="PDF",
+        save_all=True,
+        append_images=frames[1:],
+        resolution=150.0,
+    )
+    return output.getvalue()
+
+
 def validate_and_clean_upload(
     data: bytes,
     extension: str,

@@ -23,8 +23,9 @@ from .rate_limit import (
     set_emergency_rate_limit,
     set_upload_rate_limit,
 )
-from .routers import care, documents, families, me, medicine_safety, members
+from .routers import care, documents, families, me, medicine_safety, members, pilot
 from .services.embeddings import LocalEmbeddings
+from .services.error_metrics import ErrorMetrics
 from .services.ocr import OCRService
 
 
@@ -46,6 +47,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.ocr_service = OCRService(settings)
     app.state.llm_router = LLMRouter(settings)
     app.state.embeddings = LocalEmbeddings(settings)
+    app.state.error_metrics = ErrorMetrics()
     set_upload_rate_limit(settings.upload_rate_limit)
     set_care_plan_rate_limit(settings.care_plan_rate_limit)
     set_emergency_rate_limit(settings.emergency_rate_limit)
@@ -94,6 +96,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(care.router, prefix=settings.api_prefix)
     app.include_router(care.public_router, prefix=settings.api_prefix)
     app.include_router(me.router, prefix=settings.api_prefix)
+    app.include_router(pilot.router, prefix=settings.api_prefix)
+    app.include_router(pilot.public_router, prefix=settings.api_prefix)
 
     logger.info(
         "API started (env=%s, supabase_configured=%s, jwt_configured=%s)",

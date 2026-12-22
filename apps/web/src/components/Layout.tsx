@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import { NavLink, Outlet, useNavigate } from "react-router-dom";
+import { Link, NavLink, Outlet, useNavigate } from "react-router-dom";
 
 import { useAuth } from "../auth/AuthContext";
 import { applyLanguage, currentLanguage } from "../i18n";
@@ -8,6 +8,7 @@ const NAV_ITEMS = [
   { to: "/", key: "nav.home", end: true },
   { to: "/upload", key: "nav.upload", end: false },
   { to: "/medicine-safety", key: "nav.safety", end: false },
+  { to: "/plans", key: "nav.plans", end: false },
   { to: "/settings", key: "nav.settings", end: false },
 ];
 
@@ -105,6 +106,17 @@ export default function Layout() {
           <p>{t("common.notAffordable")}</p>
           <p className="mt-1">{t("common.guidance")}</p>
           <p className="mt-1">{t("common.emergencyNumbers")}</p>
+          <div className="mt-2 flex flex-wrap gap-3">
+            <Link to="/support" className="font-medium text-arogya-800 hover:underline">
+              {t("support.contactButton")}
+            </Link>
+            <Link to="/support?report=wrong" className="font-medium text-arogya-800 hover:underline">
+              {t("support.reportButton")}
+            </Link>
+            <Link to="/status" className="font-medium text-arogya-800 hover:underline">
+              {t("support.statusLink")}
+            </Link>
+          </div>
         </div>
       </footer>
     </div>

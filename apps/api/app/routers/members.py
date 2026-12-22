@@ -15,6 +15,7 @@ from ..deps import (
 )
 from ..errors import NotFoundError
 from ..schemas import MemberCreate, MemberOut, MemberUpdate
+from ..services.plans import enforce_member_limit
 from ..supabase import SupabaseGateway
 
 router = APIRouter(prefix="/families", tags=["members"])
@@ -63,6 +64,7 @@ async def create_member(
     gateway: Gateway,
 ) -> MemberOut:
     await require_family_role(gateway, user, str(family_id), write=True)
+    await enforce_member_limit(gateway, str(family_id))
     row = payload.model_dump(mode="json")
     row["family_id"] = str(family_id)
     inserted = await gateway.insert("family_members", row)

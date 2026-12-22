@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from datetime import date, datetime
 from typing import Literal
 
@@ -379,6 +380,8 @@ class ReminderOut(_ResponseModel):
     channel: str = "telegram"
     next_run_at: datetime | None = None
     last_run_at: datetime | None = None
+    last_delivered_at: datetime | None = None
+    opted_out: bool = False
     is_active: bool = True
     created_at: datetime | None = None
     updated_at: datetime | None = None
@@ -422,3 +425,233 @@ class ConsentWithdrawResponse(_ResponseModel):
     withdrawn: bool = True
     withdrawn_count: int = 0
     withdrawn_at: datetime | None = None
+
+
+# ---------------------------------------------------------------------------
+# Phase 8: pilot onboarding, plans, payments, WhatsApp and feedback
+# ---------------------------------------------------------------------------
+_HH_MM_RE = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
+_GSTIN_RE = re.compile(r"^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$")
+_PHONE_RE = re.compile(r"^\+?[1-9]\d{7,14}$")
+
+
+class InviteRedeemRequest(_RequestModel):
+    code: str = Field(min_length=3, max_length=64)
+
+    @field_validator("code")
+    @classmethod
+    def _clean_code(cls, value: str) -> str:
+        return value.strip().upper()
+
+
+class InviteRedeemResponse(_ResponseModel):
+    enrolled: bool = True
+    plan_code: str
+    invite_code: str | None = None
+
+
+class PlanOut(_ResponseModel):
+    code: str
+    name: str
+    price_inr: float = 0
+    billing_period: str = "pilot"
+    max_members: int = 5
+    max_uploads_per_month: int = 20
+    is_active: bool = True
+
+
+class UsageOut(_ResponseModel):
+    members: int = 0
+    uploads_this_month: int = 0
+    max_members: int | None = None
+    max_uploads_per_month: int | None = None
+
+
+class PilotProfileOut(_ResponseModel):
+    user_id: str
+    email: str | None = None
+    plan_code: str = "free_pilot"
+    plan_status: str = "free_pilot"
+    onboarding_step: int = 0
+    onboarding_complete: bool = False
+    quiet_hours_start: str = "21:00"
+    quiet_hours_end: str = "08:00"
+    email_opt_in: bool = True
+    whatsapp_opt_in: bool = False
+    gstin: str | None = None
+    legal_name: str | None = None
+    billing_address: str | None = None
+    billing_state: str | None = None
+    billing_postal_code: str | None = None
+    razorpay_subscription_id: str | None = None
+    plan: PlanOut | None = None
+    usage: UsageOut | None = None
+    support_email: str | None = None
+
+
+class ProfileUpdate(_RequestModel):
+    onboarding_step: int | None = Field(default=None, ge=0, le=3)
+    onboarding_complete: bool | None = None
+    quiet_hours_start: str | None = None
+    quiet_hours_end: str | None = None
+    email_opt_in: bool | None = None
+    whatsapp_opt_in: bool | None = None
+
+    @field_validator("quiet_hours_start", "quiet_hours_end")
+    @classmethod
+    def _check_time(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        cleaned = value.strip()
+        if not _HH_MM_RE.match(cleaned):
+            raise ValueError("Use HH:MM in 24-hour time.")
+        return cleaned
+
+    @model_validator(mode="after")
+    def _check_profile_update(self) -> ProfileUpdate:
+        if not self.model_fields_set:
+            raise ValueError("Provide at least one field to update.")
+        for field_name in (
+            "onboarding_step",
+            "onboarding_complete",
+            "email_opt_in",
+            "whatsapp_opt_in",
+        ):
+            if field_name in self.model_fields_set and getattr(self, field_name) is None:
+                raise ValueError(f"{field_name} cannot be null.")
+        return self
+
+
+class BillingDetailsUpdate(_RequestModel):
+    """GST invoice fields only. Card data is never accepted or stored."""
+
+    gstin: str | None = Field(default=None, max_length=15)
+    legal_name: str | None = Field(default=None, max_length=160)
+    billing_address: str | None = Field(default=None, max_length=400)
+    billing_state: str | None = Field(default=None, max_length=80)
+    billing_postal_code: str | None = Field(default=None, max_length=10)
+
+    @field_validator("gstin")
+    @classmethod
+    def _check_gstin(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        cleaned = value.strip().upper()
+        if not cleaned:
+            return None
+        if not _GSTIN_RE.match(cleaned):
+            raise ValueError("GSTIN must be a valid 15-character GST number.")
+        return cleaned
+
+    @model_validator(mode="after")
+    def _check_billing_update(self) -> BillingDetailsUpdate:
+        if not self.model_fields_set:
+            raise ValueError("Provide at least one field to update.")
+        return self
+
+
+class SubscriptionCreateRequest(_RequestModel):
+    plan_code: Literal["family_monthly", "family_yearly"]
+
+
+class SubscriptionOut(_ResponseModel):
+    subscription_id: str
+    plan_code: str
+    status: str
+    key_id: str | None = None
+    short_url: str | None = None
+    test_mode: bool = True
+    message: str | None = None
+
+
+class FeedbackRequest(_RequestModel):
+    """Correction feedback. No user, member or document id is stored."""
+
+    target_type: Literal["lab_value", "lab_flag", "medicine", "finding"]
+    field: Literal["value", "flag", "name", "dosage", "frequency"] = "value"
+    is_correct: bool
+    corrected_value: str | None = Field(default=None, max_length=200)
+
+    @model_validator(mode="after")
+    def _check_feedback(self) -> FeedbackRequest:
+        if not self.is_correct:
+            text = (self.corrected_value or "").strip()
+            if not text:
+                raise ValueError("Please give the correction.")
+            self.corrected_value = text
+        else:
+            self.corrected_value = None
+        return self
+
+
+class FeedbackResponse(_ResponseModel):
+    recorded: bool = True
+
+
+class WhatsAppOtpRequest(_RequestModel):
+    phone: str = Field(min_length=8, max_length=16)
+    family_id: str
+    member_id: str
+
+    @field_validator("phone")
+    @classmethod
+    def _check_phone(cls, value: str) -> str:
+        cleaned = re.sub(r"[\s-]+", "", value.strip())
+        if not _PHONE_RE.match(cleaned):
+            raise ValueError("Use an international phone number with country code.")
+        return cleaned
+
+
+class WhatsAppOtpResponse(_ResponseModel):
+    sent: bool = True
+    delivery: str = "whatsapp"
+    expires_at: datetime
+
+
+class WhatsAppVerifyRequest(_RequestModel):
+    phone: str = Field(min_length=8, max_length=16)
+    otp: str = Field(min_length=4, max_length=10)
+
+    @field_validator("phone")
+    @classmethod
+    def _check_phone(cls, value: str) -> str:
+        cleaned = re.sub(r"[\s-]+", "", value.strip())
+        if not _PHONE_RE.match(cleaned):
+            raise ValueError("Use an international phone number with country code.")
+        return cleaned
+
+
+class WhatsAppLinkOut(_ResponseModel):
+    id: str
+    phone: str
+    family_id: str
+    member_id: str
+    verified: bool = False
+    created_at: datetime | None = None
+
+
+class ReminderOptOutRequest(_RequestModel):
+    opted_out: bool
+
+
+class ReminderSettingsUpdate(_RequestModel):
+    quiet_hours_start: str | None = None
+    quiet_hours_end: str | None = None
+    email_opt_in: bool | None = None
+    whatsapp_opt_in: bool | None = None
+
+    @field_validator("quiet_hours_start", "quiet_hours_end")
+    @classmethod
+    def _check_time(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        cleaned = value.strip()
+        if not _HH_MM_RE.match(cleaned):
+            raise ValueError("Use HH:MM in 24-hour time.")
+        return cleaned
+
+    @model_validator(mode="after")
+    def _check_settings(self) -> ReminderSettingsUpdate:
+        if not self.model_fields_set:
+            raise ValueError("Provide at least one field to update.")
+        return self

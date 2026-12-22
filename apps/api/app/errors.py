@@ -182,6 +182,30 @@ class AgentDegradedError(AppError):
     default_message = "The extraction agents could not produce a result."
 
 
+class PlanLimitError(AppError):
+    status_code = 403
+    code = "PLAN_LIMIT_REACHED"
+    default_message = "Your current plan limit has been reached."
+
+
+class PaymentNotConfiguredError(AppError):
+    status_code = 503
+    code = "PAYMENTS_NOT_CONFIGURED"
+    default_message = "Payments are not configured on the server."
+
+
+class InvalidSignatureError(AppError):
+    status_code = 401
+    code = "INVALID_SIGNATURE"
+    default_message = "The webhook signature is missing or invalid."
+
+
+class PaymentProviderError(AppError):
+    status_code = 502
+    code = "PAYMENT_PROVIDER_ERROR"
+    default_message = "The payment provider request failed."
+
+
 def _http_error_code(status_code: int) -> str:
     return {
         400: "BAD_REQUEST",

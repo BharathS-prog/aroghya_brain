@@ -36,6 +36,7 @@ from ..errors import (
     DuplicateDocumentError,
     FileTooLargeError,
     NotFoundError,
+    UnsupportedFileError,
     ValidationAppError,
 )
 from ..llm.router import LLMRouter
@@ -52,11 +53,13 @@ from ..schemas import (
     SignedUrlResponse,
 )
 from ..services.documents import (
+    combine_images_to_pdf,
     process_document_ocr,
     resolve_upload_type,
     validate_and_clean_upload,
 )
 from ..services.extraction import ExtractionService
+from ..services.plans import enforce_upload_limit
 from ..services.storage import StorageService
 from ..supabase import SupabaseGateway
 
@@ -174,6 +177,7 @@ async def upload_document(
     extension, mime_type = resolve_upload_type(filename, file.content_type, settings)
 
     await require_family_role(gateway, user, str(family_id), write=True)
+    await enforce_upload_limit(gateway, user.id)
     member_rows = await gateway.select(
         "family_members",
         columns="id",
@@ -247,6 +251,133 @@ async def upload_document(
         file_bytes=data,
         content_type=mime_type,
         filename=filename,
+        settings=settings,
+        ocr_service=getattr(request.app.state, "ocr_service", None),
+        family_id=str(family_id),
+    )
+    return DocumentOut.model_validate(document)
+
+
+@router.post(
+    "/upload-multipage",
+    response_model=DocumentOut,
+    status_code=status.HTTP_202_ACCEPTED,
+)
+@limiter.limit(get_upload_rate_limit)
+async def upload_multipage_document(
+    request: Request,
+    background_tasks: BackgroundTasks,
+    family_id: Annotated[UUID, Form(...)],
+    member_id: Annotated[UUID, Form(...)],
+    files: Annotated[list[UploadFile], File(...)],
+    user: CurrentUser,
+    gateway: Gateway,
+    doc_type: Annotated[DocType, Form()] = "lab_report",
+    title: Annotated[str | None, Form(max_length=200)] = None,
+    language: Annotated[Language, Form()] = "en",
+    doc_date: Annotated[date | None, Form()] = None,
+) -> DocumentOut:
+    """Combine several page photos (JPG/PNG/WEBP) into one PDF document."""
+    settings: Settings = request.app.state.settings
+    if not files:
+        raise ValidationAppError("Add at least one page image.")
+    if len(files) > settings.max_pdf_pages:
+        raise ValidationAppError(
+            f"The report has {len(files)} pages; the limit is {settings.max_pdf_pages}.",
+            details={"pages": len(files), "max_pages": settings.max_pdf_pages},
+        )
+    await require_family_role(gateway, user, str(family_id), write=True)
+    await enforce_upload_limit(gateway, user.id)
+    member_rows = await gateway.select(
+        "family_members",
+        columns="id",
+        eq={"id": str(member_id), "family_id": str(family_id)},
+        limit=1,
+    )
+    if not member_rows:
+        raise NotFoundError("Family member not found.")
+
+    images: list[tuple[bytes, str]] = []
+    total_bytes = 0
+    first_name = "report"
+    for index, upload in enumerate(files):
+        filename = (upload.filename or f"page-{index + 1}.jpg").strip()
+        extension, _mime = resolve_upload_type(filename, upload.content_type, settings)
+        if extension == "pdf":
+            raise UnsupportedFileError(
+                "Multi-page upload accepts JPG, PNG or WEBP images. Upload a PDF as one file."
+            )
+        data = await upload.read(settings.max_upload_bytes + 1)
+        if len(data) > settings.max_upload_bytes:
+            raise FileTooLargeError(
+                f"A page is larger than the {settings.max_upload_bytes} byte limit.",
+                details={"max_bytes": settings.max_upload_bytes},
+            )
+        total_bytes += len(data)
+        if total_bytes > settings.max_upload_bytes:
+            raise FileTooLargeError(
+                f"The combined pages are larger than the {settings.max_upload_bytes} byte limit.",
+                details={"max_bytes": settings.max_upload_bytes},
+            )
+        if index == 0:
+            first_name = PurePath(filename).stem.strip() or first_name
+        images.append((data, extension))
+
+    pdf_bytes = combine_images_to_pdf(images, settings)
+    if len(pdf_bytes) > settings.max_upload_bytes:
+        raise FileTooLargeError(
+            f"The combined PDF is larger than the {settings.max_upload_bytes} byte limit.",
+            details={"max_bytes": settings.max_upload_bytes},
+        )
+    digest = hashlib.sha256(pdf_bytes).hexdigest()
+    existing = await _find_duplicate(gateway, str(member_id), digest)
+    if existing is not None:
+        raise DuplicateDocumentError(details={"document": existing})
+
+    storage = StorageService(
+        gateway,
+        settings.documents_bucket,
+        settings.effective_signed_url_ttl,
+    )
+    stored = await storage.upload_document(
+        family_id=str(family_id),
+        member_id=str(member_id),
+        extension="pdf",
+        data=pdf_bytes,
+        content_type="application/pdf",
+    )
+    raw_title = (title or "").strip() or first_name[:200] or "Multipage report"
+    row = {
+        "family_id": str(family_id),
+        "member_id": str(member_id),
+        "uploaded_by": user.id,
+        "doc_type": doc_type,
+        "title": raw_title[:200],
+        "doc_date": doc_date.isoformat() if doc_date else None,
+        "language": language,
+        "status": "processing",
+        "source_file_path": stored.full_path,
+        "file_hash": digest,
+        "file_name": f"{first_name[:120] or 'report'}.pdf",
+        "mime_type": "application/pdf",
+        "file_size_bytes": len(pdf_bytes),
+    }
+    try:
+        inserted = await gateway.insert("documents", row)
+    except Exception:
+        await storage.delete(stored.full_path)
+        raise
+    if not inserted:
+        await storage.delete(stored.full_path)
+        raise DatabaseError("Supabase did not return the created document row.")
+    document = inserted[0]
+    background_tasks.add_task(
+        process_document_ocr,
+        gateway=gateway,
+        document_id=str(document["id"]),
+        file_bytes=pdf_bytes,
+        content_type="application/pdf",
+        filename=row["file_name"],
         settings=settings,
         ocr_service=getattr(request.app.state, "ocr_service", None),
         family_id=str(family_id),

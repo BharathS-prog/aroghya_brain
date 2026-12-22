@@ -452,6 +452,9 @@ class FakePostgrest:
                 keep = [col.strip() for col in cols.split(",")]
                 rows = [{key: row[key] for key in keep if key in row} for row in rows]
             return json_response(rows)
+        if path == "/rest/v1/pilot_profiles" and request.method == "GET":
+            # Legacy accounts have no pilot profile row; pilot limits stay off.
+            return json_response([])
         if path == "/rest/v1/documents" and request.method == "GET":
             return json_response(self._filter(self.documents, request))
         if path == "/rest/v1/documents" and request.method == "POST":

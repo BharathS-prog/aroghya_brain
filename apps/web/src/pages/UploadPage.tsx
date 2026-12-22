@@ -14,6 +14,12 @@ import {
 } from "../lib/api";
 import { memberLabel } from "../lib/format";
 import { queryKeys, useMembers } from "../lib/hooks";
+import {
+  autoCropImage,
+  isImageBlurry,
+  prepareCameraPhoto,
+  rotateImage,
+} from "../lib/imagePrep";
 import type { DocumentOut } from "../lib/types";
 import { useFamilySelection } from "../lib/useFamily";
 
@@ -63,6 +69,15 @@ export default function UploadPage() {
   const [duplicateId, setDuplicateId] = useState<string | null>(null);
   const [duplicateMessage, setDuplicateMessage] = useState<string | null>(null);
   const [uploadError, setUploadError] = useState<unknown>(null);
+  const [blurry, setBlurry] = useState(false);
+  const [photoBusy, setPhotoBusy] = useState(false);
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [pages, setPages] = useState<File[]>([]);
+  const [pagesError, setPagesError] = useState<string | null>(null);
+  const [pagesPhase, setPagesPhase] = useState<"idle" | "uploading" | "uploaded" | "error">("idle");
+  const [pagesProgress, setPagesProgress] = useState(0);
+  const [pagesDocumentId, setPagesDocumentId] = useState<string | null>(null);
+  const [pagesUploadError, setPagesUploadError] = useState<unknown>(null);
 
   const queryMemberId = searchParams.get("member");
   const defaultMemberId =
@@ -88,6 +103,24 @@ export default function UploadPage() {
     retry: false,
   });
 
+  const updatePreview = (next: File | null) => {
+    setPreviewUrl((previous) => {
+      if (previous) {
+        try {
+          URL.revokeObjectURL(previous);
+        } catch {
+          // Ignore browsers without object URLs.
+        }
+      }
+      if (!next) return null;
+      try {
+        return URL.createObjectURL(next);
+      } catch {
+        return null;
+      }
+    });
+  };
+
   const pickFile = (selected: File | null) => {
     setUploadError(null);
     setClientError(null);
@@ -95,17 +128,119 @@ export default function UploadPage() {
     setDocumentId(null);
     setDuplicateId(null);
     setDuplicateMessage(null);
+    setBlurry(false);
     if (!selected) {
       setFile(null);
+      updatePreview(null);
       return;
     }
     const problem = validateFile(selected, t);
     if (problem) {
       setClientError(problem);
       setFile(null);
+      updatePreview(null);
       return;
     }
     setFile(selected);
+    updatePreview(selected);
+    if (selected.type.startsWith("image/")) {
+      setPhotoBusy(true);
+      void prepareCameraPhoto(selected)
+        .then((prepared) => {
+          setFile((current) => (current === selected ? prepared.file : current));
+          setBlurry(prepared.blurry);
+          updatePreview(prepared.file);
+        })
+        .catch(() => {
+          // Keep the original photo when the browser cannot process pixels.
+        })
+        .finally(() => setPhotoBusy(false));
+    }
+  };
+
+  const handleRotate = async (turns: number) => {
+    if (!file) return;
+    setPhotoBusy(true);
+    setClientError(null);
+    try {
+      const rotated = await rotateImage(file, turns);
+      setFile(rotated);
+      updatePreview(rotated);
+      setBlurry(await isImageBlurry(rotated).catch(() => false));
+    } catch {
+      setClientError(t("upload.photoEditFailed"));
+    } finally {
+      setPhotoBusy(false);
+    }
+  };
+
+  const handleAutoCrop = async () => {
+    if (!file) return;
+    setPhotoBusy(true);
+    setClientError(null);
+    try {
+      const cropped = await autoCropImage(file);
+      setFile(cropped);
+      updatePreview(cropped);
+      setBlurry(await isImageBlurry(cropped).catch(() => false));
+    } catch {
+      setClientError(t("upload.photoEditFailed"));
+    } finally {
+      setPhotoBusy(false);
+    }
+  };
+
+  const handlePagesInput = (event: ChangeEvent<HTMLInputElement>) => {
+    const picked = Array.from(event.target.files ?? []);
+    setPagesError(null);
+    setPagesPhase("idle");
+    setPagesDocumentId(null);
+    const valid: File[] = [];
+    for (const page of picked) {
+      if (!page.type.startsWith("image/")) {
+        setPagesError(t("upload.pagesImagesOnly"));
+        continue;
+      }
+      const problem = validateFile(page, t);
+      if (problem) {
+        setPagesError(problem);
+        continue;
+      }
+      valid.push(page);
+    }
+    if (valid.length > 0) {
+      setPages((previous) => [...previous, ...valid]);
+    }
+    event.target.value = "";
+  };
+
+  const handlePagesUpload = async () => {
+    if (!familyId || !memberId || pages.length === 0) return;
+    setPagesError(null);
+    setPagesUploadError(null);
+    setPagesProgress(0);
+    setPagesPhase("uploading");
+    const formData = new FormData();
+    formData.append("family_id", familyId);
+    formData.append("member_id", memberId);
+    formData.append("doc_type", docType);
+    formData.append("title", pages[0].name);
+    formData.append("language", language);
+    for (const page of pages) {
+      formData.append("files", page);
+    }
+    try {
+      const result = await uploadDocumentWithProgress<DocumentOut>(
+        "/api/v1/documents/upload-multipage",
+        formData,
+        setPagesProgress,
+      );
+      setPagesDocumentId(result.data.id);
+      setPagesPhase("uploaded");
+    } catch (caught) {
+      setPagesUploadError(caught);
+      setPagesPhase("error");
+    }
   };
 
   const handleFileInput = (event: ChangeEvent<HTMLInputElement>) => {
@@ -255,6 +390,52 @@ export default function UploadPage() {
                   {Math.max(1, Math.round(file.size / 1024))} KB
                 </p>
               ) : null}
+              {file && previewUrl ? (
+                <img
+                  src={previewUrl}
+                  alt={t("upload.previewAlt")}
+                  className="mx-auto mt-3 max-h-64 rounded-lg border border-slate-200 object-contain"
+                />
+              ) : null}
+              {blurry ? (
+                <p
+                  role="alert"
+                  className="mt-3 rounded-lg border border-amber-300 bg-amber-50 p-2 text-sm text-amber-900"
+                >
+                  {t("upload.blurryWarning")}
+                </p>
+              ) : null}
+              {file && file.type.startsWith("image/") ? (
+                <div className="mt-3 flex flex-wrap justify-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => void handleRotate(-1)}
+                    disabled={photoBusy}
+                    className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 hover:bg-slate-50 disabled:opacity-60"
+                  >
+                    {t("upload.rotateLeft")}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleRotate(1)}
+                    disabled={photoBusy}
+                    className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 hover:bg-slate-50 disabled:opacity-60"
+                  >
+                    {t("upload.rotateRight")}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleAutoCrop()}
+                    disabled={photoBusy}
+                    className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 hover:bg-slate-50 disabled:opacity-60"
+                  >
+                    {t("upload.autoCrop")}
+                  </button>
+                </div>
+              ) : null}
+              {photoBusy ? (
+                <p className="mt-2 text-xs text-slate-600">{t("upload.preparingPhoto")}</p>
+              ) : null}
             </div>
 
             {clientError ? (
@@ -355,6 +536,76 @@ export default function UploadPage() {
                 </div>
               ) : null}
             </div>
+          </Card>
+
+          <Card>
+            <h2 className="text-base font-semibold text-slate-900">
+              {t("upload.multiPageTitle")}
+            </h2>
+            <p className="mt-1 text-sm text-slate-600">{t("upload.multiPageHint")}</p>
+            <label className="mt-3 inline-flex cursor-pointer items-center justify-center rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-800 hover:bg-slate-50 focus-within:outline-none focus-within:ring-2 focus-within:ring-slate-500">
+              {t("upload.choosePages")}
+              <input
+                type="file"
+                className="sr-only"
+                multiple
+                accept="image/jpeg,image/png,image/webp"
+                aria-label={t("upload.choosePages")}
+                onChange={handlePagesInput}
+              />
+            </label>
+            {pages.length > 0 ? (
+              <ul className="mt-3 space-y-2">
+                {pages.map((page, index) => (
+                  <li
+                    key={`${page.name}-${index}`}
+                    className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50 p-2 text-sm"
+                  >
+                    <span className="truncate">
+                      {index + 1}. {page.name}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setPages((previous) => previous.filter((_, itemIndex) => itemIndex !== index))}
+                      className="text-xs font-medium text-red-700 hover:underline"
+                    >
+                      {t("upload.removePage")}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+            {pagesError ? (
+              <p role="alert" className="mt-2 rounded-lg border border-red-200 bg-red-50 p-2 text-sm text-red-900">
+                {pagesError}
+              </p>
+            ) : null}
+            <div className="mt-3 flex flex-wrap items-center gap-3">
+              <button
+                type="button"
+                onClick={() => void handlePagesUpload()}
+                disabled={pages.length === 0 || !memberId || !familyId || pagesPhase === "uploading"}
+                className="rounded-lg bg-arogya-700 px-4 py-2 text-sm font-semibold text-white hover:bg-arogya-800 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {pagesPhase === "uploading" ? t("upload.uploading") : t("upload.uploadPages")}
+              </button>
+              {pagesPhase === "uploading" ? (
+                <span className="text-xs text-slate-600">{pagesProgress}%</span>
+              ) : null}
+            </div>
+            {pagesPhase === "uploaded" && pagesDocumentId ? (
+              <Link
+                to={`/documents/${pagesDocumentId}/review`}
+                className="mt-3 inline-block rounded-lg bg-arogya-700 px-3 py-2 text-sm font-medium text-white hover:bg-arogya-800"
+              >
+                {t("upload.review")}
+              </Link>
+            ) : null}
+            {pagesPhase === "error" ? (
+              <div className="mt-3">
+                <ErrorState error={pagesUploadError} />
+              </div>
+            ) : null}
           </Card>
         </form>
       )}

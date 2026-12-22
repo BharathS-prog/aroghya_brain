@@ -964,6 +964,102 @@ Next live checks (when secrets and Docker are available):
 
 ---
 
+## Phase 8 — Pilot-ready Product (COMPLETE for local checks; live pilot checks pending)
+
+Status: pilot features, tests and docs are built locally. GitHub CI, staging and
+live third-party accounts are not available in this workspace, so every live
+integration is listed below as untested.
+
+### Completed tasks
+
+- [x] Onboarding: invite-code sign-up (`POST /api/v1/pilot/invite-codes/redeem`,
+      atomic max uses/expiry/inactive checks in migration 009 RPC), 3-step
+      onboarding page/store, sample demo family page (`/demo`).
+- [x] Upload: mobile camera capture with auto-crop, rotate and blur warning
+      (`lib/imagePrep.ts`), multi-page report upload
+      (`POST /api/v1/documents/upload-multipage`, combines page images into one
+      PDF), plus optional WhatsApp Business Cloud API upload behind
+      `WHATSAPP_UPLOAD_ENABLED=false`: signature check, OTP phone linking,
+      same document OCR pipeline and short-link reply. Short links use
+      `/api/v1/public/s/{code}` with 302 redirect and `X-Robots-Tag: noindex`.
+- [x] Plans and payments: seeded plans `free_pilot`, `family_monthly`,
+      `family_yearly` with member/monthly-upload limits enforced in API and
+      shown on the plan page; Razorpay subscriptions test mode only (live mode
+      blocked with 503), signed webhook, plan status on profile, GST invoice
+      fields stored, no card data accepted. UI at `/plans`.
+- [x] Reminders: email + WhatsApp template delivery with feature flag,
+      per-reminder opt-out (care plan checkbox), profile-level channel opt-in
+      and quiet hours (Settings page). Delivery attempts logged in
+      `reminder_deliveries`.
+- [x] Feedback: “Was this correct?” on each lab value/flag and medicines.
+      Only correction feedback is stored in `feedback_events`, with no user,
+      family, member, document or patient identifier. Admin-only metrics page
+      (`/admin/metrics`, API requires `ADMIN_EMAILS`/`ADMIN_USER_IDS`) shows
+      correction rate, needs_confirmation rate, flag helpfulness and
+      normalized error counts per endpoint; no health content and no
+      third-party trackers.
+- [x] Support and safety: visible disclaimer, Contact support and Report a
+      wrong result buttons in the footer/review/support pages (`/support`),
+      critical-value banner on review when a flag is critical with the exact
+      text “Please contact a doctor or emergency services.”, public status page
+      `/status`, and `docs/runbook.md`.
+- [x] Schema/ops: `supabase/migrations/009_phase8_pilot.sql` (76 statements),
+      `.env.example`, Compose support email pass-through, `docs/deploy.md` and
+      `docs/runbook.md` updated.
+
+### Phase 8 validation (2026-12-22)
+
+| Check | Result |
+|-------|--------|
+| API `black --check .` and `ruff check .` | Pass |
+| API `pytest -q` (full suite, including 15 new Phase 8 tests) | Pass: 275 passed, 1 warning |
+| Phase 8 backend tests (invite limits/expiry, plan limits, Razorpay/WhatsApp bad signatures, live payment blocked, OTP flow, short link, feedback no personal data, admin metrics no health content, opt-out + quiet hours, reminder opt-out endpoint, multi-page PDF, support info) | Pass: 15 passed |
+| Web `npm run typecheck`, `npm run lint` | Pass (0 errors; 6 `react-refresh` warnings) |
+| Web `npm test` (ReviewPage now covers critical banner and feedback request) | Pass: 16 passed in 5 files |
+| Web `npm run build` | Pass (Vite production build) |
+| `pglast` parse of `009_phase8_pilot.sql` | Pass: 76 statements |
+| Docker Compose config, Docker builds, gitleaks, pip-audit, npm audit | Not run here (no Docker/gitleaks; CI is not live) |
+
+### Not tested live (kept clearly listed)
+
+- Migration 009 was parsed with `pglast` but not executed on PostgreSQL/Supabase
+  here. The RPC under concurrent redeems and RLS grants still need a staging
+  database check.
+- Real Razorpay test-mode subscription creation and webhook delivery (tests use
+  `httpx.MockTransport` and HMAC fixtures). The Razorpay plan IDs and webhook
+  endpoint are not configured yet.
+- Real WhatsApp Business Cloud API: media download, text/template sends,
+  webhook delivery from Meta, and OTP delivery on a phone. Both WhatsApp flags
+  stay off by default and the `medicine_reminder` template is not approved.
+- Real SMTP reminder delivery to a mailbox; tests use fake email/WhatsApp
+  senders. Quiet hours skip delivery instead of queueing for later.
+- Browser visual/mobile check of sign-up with invite code, onboarding, demo
+  page, camera auto-crop/rotate/blur warning, multi-page upload, plans/GST
+  form, reminder preferences, feedback buttons, admin metrics, support and
+  status pages. These were typechecked, unit-tested where noted, and built,
+  but not clicked through in a browser.
+- Live admin metrics across multiple API workers: error counts are per-process
+  in memory and reset on restart.
+- GitHub Actions CI, staging deploy, Docker image builds, gitleaks and full
+  dependency audit remain unverified until CI/staging are live.
+
+Next live checks:
+
+1. Apply migration 009 to staging; create pilot invite codes and set
+   `ADMIN_EMAILS`; confirm `/admin/metrics` returns 403 for non-admins.
+2. Configure Razorpay test keys/plan IDs and webhook; check a test subscription
+   and re-deliver a signed webhook; confirm a bad signature is rejected.
+3. With WhatsApp flags still off, confirm webhook returns 404; then enable in
+   staging with a test number, verify OTP linking, image upload and short link
+   reply, and confirm `medicine_reminder` template delivery.
+4. Configure SMTP; verify email reminder delivery, per-reminder opt-out and
+   quiet-hours skip, and inspect `reminder_deliveries`.
+5. Click through the new screens on a phone browser, including camera capture
+   and multi-page upload, and check the critical-value banner on a critical
+   report.
+
+---
+
 ## Earlier Phase 2 build — AI engine core (COMPLETE, kept)
 
 Status: OCR ingestion, local embeddings, Supabase persistence and memory

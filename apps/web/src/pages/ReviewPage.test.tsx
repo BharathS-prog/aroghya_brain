@@ -216,6 +216,56 @@ describe("ReviewPage", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(/Validation failed/i);
   });
 
+  it("shows the critical-value banner and sends correction feedback without personal data", async () => {
+    const user = userEvent.setup();
+    const extraction = makeExtraction();
+    extraction.lab_results[0].flag = "critical";
+    const feedbackBodies: Array<Record<string, unknown>> = [];
+    mockApiFetch(apiFetchMock, [
+      [
+        (url) => url.endsWith("/documents/doc-1/extraction"),
+        () => extraction,
+      ],
+      [
+        (url) => url.endsWith("/documents/doc-1/signed-url"),
+        () => {
+          throw new ApiError("No stored file", { status: 404, code: "NOT_FOUND" });
+        },
+      ],
+      [
+        (url, opts) =>
+          url.endsWith("/feedback/correctness") &&
+          (opts as { method?: string } | undefined)?.method === "POST",
+        (_url, opts) => {
+          feedbackBodies.push((opts as { body: Record<string, unknown> }).body);
+          return { recorded: true };
+        },
+      ],
+    ]);
+
+    renderWithProviders(<ReviewPage />, {
+      route: "/documents/doc-1/review",
+      path: "/documents/:documentId/review",
+    });
+
+    expect(await screen.findByTestId("critical-value-banner")).toHaveTextContent(
+      "Please contact a doctor or emergency services.",
+    );
+    expect(screen.getByRole("link", { name: "Report a wrong result" })).toBeInTheDocument();
+
+    await user.click(screen.getAllByRole("button", { name: "No, fix it" })[0]);
+    await user.type(screen.getByLabelText("Correct value"), "HbA1c 6.9");
+    await user.click(screen.getByRole("button", { name: "Send correction" }));
+
+    expect(await screen.findByText(/Thank you/)).toBeInTheDocument();
+    expect(feedbackBodies[0]).toEqual({
+      target_type: "lab_value",
+      field: "value",
+      is_correct: false,
+      corrected_value: "HbA1c 6.9",
+    });
+  });
+
   it("offers extraction when the document has no rows yet", async () => {
     mockApiFetch(apiFetchMock, [
       [

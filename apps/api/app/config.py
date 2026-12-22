@@ -87,6 +87,38 @@ class Settings(BaseSettings):
     # Emergency summary QR links
     emergency_link_ttl_hours: int = 24
     public_base_url: str = "http://localhost:8001"
+    web_app_base_url: str = "http://localhost:5173"
+
+    # Phase 8: pilot, support and admin
+    support_email: str = "support@arogyabrain.local"
+    admin_emails: str = ""
+    admin_user_ids: str = ""
+
+    # Phase 8: plans and Razorpay (test mode only)
+    razorpay_key_id: str = ""
+    razorpay_key_secret: str = ""
+    razorpay_webhook_secret: str = ""
+    razorpay_test_mode: bool = True
+    razorpay_api_base: str = "https://api.razorpay.com/v1"
+    razorpay_monthly_plan_id: str = ""
+    razorpay_yearly_plan_id: str = ""
+
+    # Phase 8: WhatsApp Business Cloud API (feature flags default off)
+    whatsapp_upload_enabled: bool = False
+    whatsapp_reminders_enabled: bool = False
+    whatsapp_access_token: str = ""
+    whatsapp_phone_number_id: str = ""
+    whatsapp_app_secret: str = ""
+    whatsapp_webhook_verify_token: str = ""
+    whatsapp_api_base: str = "https://graph.facebook.com/v20.0"
+    whatsapp_otp_ttl_minutes: int = 10
+
+    # Phase 8: email reminder delivery
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_user: str = ""
+    smtp_pass: str = ""
+    smtp_from: str = ""
 
     @property
     def cors_origin_list(self) -> list[str]:
@@ -133,6 +165,35 @@ class Settings(BaseSettings):
         return not _is_placeholder(self.ollama_base_url) and self.ollama_base_url.startswith(
             ("http://", "https://")
         )
+
+    @property
+    def admin_email_set(self) -> set[str]:
+        return {part.strip().lower() for part in self.admin_emails.split(",") if part.strip()}
+
+    @property
+    def admin_user_id_set(self) -> set[str]:
+        return {part.strip() for part in self.admin_user_ids.split(",") if part.strip()}
+
+    @property
+    def razorpay_payments_configured(self) -> bool:
+        return not (
+            _is_placeholder(self.razorpay_key_id) or _is_placeholder(self.razorpay_key_secret)
+        )
+
+    @property
+    def razorpay_webhook_configured(self) -> bool:
+        return not _is_placeholder(self.razorpay_webhook_secret)
+
+    @property
+    def whatsapp_configured(self) -> bool:
+        return not (
+            _is_placeholder(self.whatsapp_access_token)
+            or _is_placeholder(self.whatsapp_phone_number_id)
+        )
+
+    @property
+    def smtp_configured(self) -> bool:
+        return not (_is_placeholder(self.smtp_host) or _is_placeholder(self.smtp_from))
 
 
 def _is_placeholder(value: str) -> bool:

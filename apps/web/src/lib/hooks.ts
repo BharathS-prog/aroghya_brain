@@ -14,12 +14,16 @@ import type {
   ExtractionOut,
   ExtractionReviewOut,
   FamilyOut,
+  FeedbackResponse,
   Finding,
   LabResultOut,
   MedicationOut,
   MedicineSafetyResponse,
   MemberOut,
+  PilotProfileOut,
+  PlanOut,
   StoredReminder,
+  SubscriptionOut,
   TrendsResponse,
 } from "./types";
 
@@ -38,6 +42,8 @@ export const queryKeys = {
   documentStatus: (documentId: string) => ["documents", documentId, "status"] as const,
   medicineSafety: (familyId: string) => ["families", familyId, "medicine-safety"] as const,
   consents: ["consents"] as const,
+  profile: ["profile"] as const,
+  plans: ["plans"] as const,
 };
 
 export function useFamilies() {
@@ -247,6 +253,74 @@ export function useExportData() {
 export function useDeleteAccount() {
   return useMutation({
     mutationFn: () => apiFetch<AccountDeleteResponse>("/api/v1/me", { method: "DELETE" }),
+  });
+}
+
+export function useProfile(enabled = true) {
+  return useQuery({
+    queryKey: queryKeys.profile,
+    enabled,
+    queryFn: () => apiFetch<PilotProfileOut>("/api/v1/me/profile"),
+    retry: false,
+  });
+}
+
+export function useUpdateProfile() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (patch: Record<string, unknown>) =>
+      apiFetch<PilotProfileOut>("/api/v1/me/profile", { method: "PATCH", body: patch }),
+    onSuccess: (data) => {
+      queryClient.setQueryData(queryKeys.profile, data);
+    },
+  });
+}
+
+export function usePlans() {
+  return useQuery({
+    queryKey: queryKeys.plans,
+    queryFn: () => apiFetch<PlanOut[]>("/api/v1/plans"),
+    retry: false,
+  });
+}
+
+export function useCreateSubscription() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (planCode: string) =>
+      apiFetch<SubscriptionOut>("/api/v1/me/subscription", {
+        method: "POST",
+        body: { plan_code: planCode },
+      }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.profile });
+    },
+  });
+}
+
+export function useUpdateBilling() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (patch: Record<string, unknown>) =>
+      apiFetch<PilotProfileOut>("/api/v1/me/billing", { method: "PATCH", body: patch }),
+    onSuccess: (data) => {
+      queryClient.setQueryData(queryKeys.profile, data);
+    },
+  });
+}
+
+export function useSubmitFeedback() {
+  return useMutation({
+    mutationFn: (payload: {
+      target_type: "lab_value" | "lab_flag" | "medicine" | "finding";
+      field?: "value" | "flag" | "name" | "dosage" | "frequency";
+      is_correct: boolean;
+      corrected_value?: string | null;
+    }) =>
+      apiFetch<FeedbackResponse>("/api/v1/feedback/correctness", {
+        method: "POST",
+        body: payload,
+      }),
   });
 }
 

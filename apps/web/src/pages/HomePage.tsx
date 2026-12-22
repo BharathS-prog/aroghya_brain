@@ -51,6 +51,32 @@ export default function HomePage() {
 
   return (
     <div>
+      <div className="mb-4 flex flex-wrap gap-2 text-sm">
+        <Link
+          to="/onboarding"
+          className="rounded-lg bg-arogya-700 px-3 py-2 font-semibold text-white hover:bg-arogya-800"
+        >
+          {t("onboarding.title")}
+        </Link>
+        <Link
+          to="/support"
+          className="rounded-lg border border-slate-300 bg-white px-3 py-2 font-medium text-slate-800 hover:bg-slate-50"
+        >
+          {t("support.contactButton")}
+        </Link>
+        <Link
+          to="/support?report=wrong"
+          className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 font-medium text-amber-900 hover:bg-amber-100"
+        >
+          {t("support.reportButton")}
+        </Link>
+        <Link
+          to="/status"
+          className="rounded-lg px-3 py-2 font-medium text-arogya-800 hover:underline"
+        >
+          {t("support.statusLink")}
+        </Link>
+      </div>
       <PageHeader
         title={t("home.title")}
         subtitle={family.name}

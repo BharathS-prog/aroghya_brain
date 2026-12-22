@@ -141,6 +141,7 @@ services:
       VITE_SUPABASE_URL: ${VITE_SUPABASE_URL:-}
       VITE_SUPABASE_ANON_KEY: ${VITE_SUPABASE_ANON_KEY:-}
       VITE_API_URL: ${VITE_API_URL:-http://localhost:8001}
+      VITE_SUPPORT_EMAIL: ${VITE_SUPPORT_EMAIL:-support@arogyabrain.local}
     ports:
       - "${WEB_PORT:-5173}:5173"
     depends_on:
