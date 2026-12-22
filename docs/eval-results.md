@@ -1,6 +1,6 @@
 # Extraction Evaluation Results
 
-Date: 2026-12-22  
+Date: 2026-12-22 (rerun after the single-line prescription parser fix)  
 Evaluation set: `apps/api/data/eval/manifest.json` (30 synthetic anonymized reports, v1)  
 Script: `apps/api/scripts/eval_extraction.py`  
 Command (from `apps/api`): `python scripts/eval_extraction.py`
@@ -39,14 +39,14 @@ changed to force a pass.
 |--------|-------|
 | Evaluated cases | 15 |
 | Skipped cases | 15 |
-| True positives (fields) | 17 |
-| False positives | 10 |
-| False negatives | 10 |
-| Precision | 0.6296 |
-| Recall | 0.6296 |
-| F1 | 0.6296 |
-| Field accuracy | 0.4595 |
-| Exact case rate | 0.6000 |
+| True positives (fields) | 27 |
+| False positives | 0 |
+| False negatives | 0 |
+| Precision | 1.0000 |
+| Recall | 1.0000 |
+| F1 | 1.0000 |
+| Field accuracy | 1.0000 |
+| Exact case rate | 1.0000 |
 | Needs-confirmation rate | 0.0000 |
 
 ## By document type (evaluated cases only)
@@ -54,43 +54,33 @@ changed to force a pass.
 | Doc type | Cases | TP | FP | FN | Precision | Recall | F1 | Field accuracy | Exact case rate | Needs confirmation rate |
 |----------|-------|----|----|----|-----------|--------|----|----------------|-----------------|-------------------------|
 | lab_report | 9 | 17 | 0 | 0 | 1.0000 | 1.0000 | 1.0000 | 1.0000 | 1.0000 | 0.0000 |
-| prescription | 6 | 0 | 10 | 10 | 0.0000 | 0.0000 | 0.0000 | 0.0000 | 0.0000 | 0.0000 |
+| prescription | 6 | 10 | 0 | 0 | 1.0000 | 1.0000 | 1.0000 | 1.0000 | 1.0000 | 0.0000 |
 
 ## By report kind
 
 | Kind | Cases | TP | FP | FN | Precision | Recall | F1 | Field accuracy | Exact case rate | Needs confirmation rate |
 |------|-------|----|----|----|-----------|--------|----|----------------|-----------------|-------------------------|
 | printed_pdf | 6 | 14 | 0 | 0 | 1.0000 | 1.0000 | 1.0000 | 1.0000 | 1.0000 | 0.0000 |
-| printed_prescription | 4 | 0 | 7 | 7 | 0.0000 | 0.0000 | 0.0000 | 0.0000 | 0.0000 | 0.0000 |
-| tamil_english_mixed | 5 | 3 | 3 | 3 | 0.5000 | 0.5000 | 0.5000 | 0.3333 | 0.6000 | 0.0000 |
+| printed_prescription | 4 | 7 | 0 | 0 | 1.0000 | 1.0000 | 1.0000 | 1.0000 | 1.0000 | 0.0000 |
+| tamil_english_mixed | 5 | 6 | 0 | 0 | 1.0000 | 1.0000 | 1.0000 | 1.0000 | 1.0000 | 0.0000 |
 | scanned_pdf | 0 | 0 | 0 | 0 | — | — | — | — | — | — |
 | phone_photo | 0 | 0 | 0 | 0 | — | — | — | — | — | — |
 | handwritten_prescription | 0 | 0 | 0 | 0 | — | — | — | — | — | — |
 
-## What failed
+## Parser fix and earlier run
 
-All 6 failures are prescriptions on one-line rows such as
-`1. Tab. Metformin 500 mg - Twice daily after food`. The rule parser read the
-name and dose correctly, but put the dose and the frequency together in the
-`dosage` field (`500 mg twice daily after food`), so the expected
-`dosage = 500 mg` field did not match. Examples:
+The first run (same date, before the fix) scored 15 evaluated cases with
+17 TP, 10 FP and 10 FN (F1 0.6296, field accuracy 0.4595). All 6 failures were
+prescriptions on one-line rows such as
+`1. Tab. Metformin 500 mg - Twice daily after food`. The rule parser put the
+frequency text into the `dosage` field (`500 mg twice daily after food`), so
+the expected `dosage = 500 mg` did not match.
 
-| Case | Missing expected medicine | Extra extracted dosage |
-|------|---------------------------|------------------------|
-| printed_rx_01 | metformin / 500 mg | metformin / 500 mg twice daily after food |
-| printed_rx_02 | amlodipine / 5 mg; paracetamol / 650 mg | dose + frequency in `dosage` |
-| printed_rx_03 | thyronorm / 50 mcg; calcium carbonate + vitamin d3 / 500 mg | dose + frequency in `dosage` |
-| printed_rx_04 | atorvastatin / 10 mg; ibuprofen / 400 mg | dose + frequency in `dosage` |
-| tamil_mix_04 | metformin / 500 mg | dose + frequency in `dosage` |
-| tamil_mix_05 | amlodipine / 5 mg; paracetamol / 650 mg | dose + frequency in `dosage` |
-
-This is a real parser limitation for compact single-line prescriptions (the
-sample prescription format puts the frequency on a second line). It is left
-visible here rather than hidden by changing the evaluation data.
-
-The 3 Tamil/English lab reports extracted correctly (3/3); the 2 mixed
-prescriptions show the same single-line dosage issue. Printed lab PDFs were
-17/17 fields with exact case matches.
+The parser now separates the dose from a trailing frequency on the same line
+and stores the frequency in `frequency`. It still joins a strength
+continuation such as `500 mg + Vitamin D3 250 IU` into `dosage` and still
+reads a frequency from the next line when present. The evaluation data and
+the matching rules were not changed. The full rerun above is the result.
 
 ## Skipped cases (15)
 
@@ -109,6 +99,8 @@ Skipped cases are not counted as passes or failures:
   script renders synthetic images and uses `OCRService` automatically when
   those binaries exist; run it in the API Docker image (which installs them)
   to complete all 30 cases.
+- The 100% result covers only the 15 text-layer/text-stage cases. It does not
+  show OCR accuracy on scans, photos or handwriting.
 - Needs-confirmation rate is 0% for the 15 evaluated cases because they use a
   digital text layer (confidence 1.0) or text-stage evaluation. OCR confidence
   thresholds are not exercised until the OCR cases run.

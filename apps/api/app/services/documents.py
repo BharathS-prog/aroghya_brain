@@ -152,6 +152,11 @@ def _validate_and_strip_image(data: bytes, extension: str, settings: Settings) -
         raise
     except ValidationAppError:
         raise
+    except Image.DecompressionBombError as exc:
+        raise ValidationAppError(
+            "The image has too many pixels to process safely.",
+            details={"max_image_pixels": settings.max_image_pixels},
+        ) from exc
     except (UnidentifiedImageError, OSError, ValueError) as exc:
         raise UnsupportedFileError("The image file could not be read.") from exc
 

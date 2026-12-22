@@ -223,12 +223,13 @@ def register_exception_handlers(app: FastAPI) -> None:
     @app.exception_handler(AppError)
     async def app_error_handler(request: Request, exc: AppError) -> JSONResponse:
         if exc.status_code >= 500:
+            # Never log exc.message: upstream errors can contain health data.
             logger.error(
-                "Application error %s on %s %s: %s",
+                "Application error %s (%s) on %s %s",
                 exc.code,
+                type(exc).__name__,
                 request.method,
                 safe_log_path(request.url.path),
-                exc.message,
             )
         return error_response(
             request,

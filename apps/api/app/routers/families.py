@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Response, status
+from fastapi import APIRouter, Depends, Request, Response, status
 
 from ..deps import (
     AuthUser,
@@ -13,8 +13,9 @@ from ..deps import (
     get_supabase,
     require_family_role,
 )
-from ..errors import NotFoundError
+from ..errors import NotFoundError, StorageError
 from ..schemas import FamilyCreate, FamilyOut, FamilyUpdate
+from ..services.storage import StorageService
 from ..supabase import SupabaseGateway
 
 router = APIRouter(prefix="/families", tags=["families"])
@@ -125,10 +126,21 @@ async def update_family(
 @router.delete("/{family_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_family(
     family_id: UUID,
+    request: Request,
     user: CurrentUser,
     gateway: Gateway,
 ) -> Response:
     await require_family_role(gateway, user, str(family_id), owner=True)
+    settings = request.app.state.settings
+    documents = await gateway.select(
+        "documents",
+        columns="source_file_path",
+        eq={"family_id": str(family_id)},
+    )
+    storage = StorageService(gateway, settings.documents_bucket, settings.effective_signed_url_ttl)
+    for path in (str(row.get("source_file_path") or "") for row in documents):
+        if path and not await storage.delete(path):
+            raise StorageError("Stored files could not be deleted. Try again.")
     deleted = await gateway.delete("families", eq={"id": str(family_id)})
     if not deleted:
         raise NotFoundError("Family not found.")

@@ -56,8 +56,27 @@ _MED_LINE_RE = re.compile(
 )
 _MED_DOSE_RE = re.compile(
     r"^(?P<name>[A-Za-z][A-Za-z0-9 +\-/]*?)\s+"
-    r"(?P<dosage>\d+(?:\.\d+)?\s*(?:mg|mcg|g|ml|IU)\b.*)$",
+    r"(?P<dosage>\d+(?:\.\d+)?\s*(?:mg|mcg|g|ml|IU))\b(?P<rest>.*)$",
     re.IGNORECASE,
+)
+_MED_FREQUENCY_STARTS = (
+    "once",
+    "twice",
+    "thrice",
+    "daily",
+    "every",
+    "morning",
+    "afternoon",
+    "evening",
+    "night",
+    "after",
+    "before",
+    "with",
+    "only",
+    "when",
+    "as needed",
+    "sos",
+    "stat",
 )
 _TAMIL_RE = re.compile(r"[\u0B80-\u0BFF]")
 
@@ -206,8 +225,22 @@ def _parse_medicines(lines: list[str]) -> list[Medicine]:
         name = " ".join(dose.group("name").split()).strip(" .:-")
         if not name:
             continue
+        dosage = " ".join(dose.group("dosage").split())
+        rest = " ".join(dose.group("rest").split()).strip()
         frequency: str | None = None
-        if index + 1 < len(lines):
+        if rest:
+            # A single line can be "500 mg - Twice daily after food". A
+            # strength continuation such as "500 mg + Vitamin D3 250 IU"
+            # stays in the dosage. The frequency may still be on the next line.
+            if rest.startswith(("+", "/")):
+                dosage = f"{dosage} {rest}".strip()[:120]
+            else:
+                candidate = rest.lstrip(" -–—:;,.").strip()
+                if rest[0] in "-–—:;,." or candidate.lower().startswith(_MED_FREQUENCY_STARTS):
+                    frequency = candidate[:200] or None
+                else:
+                    dosage = f"{dosage} {rest}".strip()[:120]
+        if frequency is None and index + 1 < len(lines):
             next_line = lines[index + 1].strip()
             if (
                 next_line
@@ -220,7 +253,7 @@ def _parse_medicines(lines: list[str]) -> list[Medicine]:
         medicines.append(
             Medicine(
                 name=name[:160],
-                dosage=" ".join(dose.group("dosage").split())[:120],
+                dosage=dosage[:120],
                 frequency=frequency,
                 route="oral",
                 is_active=True,

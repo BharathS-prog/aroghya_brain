@@ -851,10 +851,12 @@ not run in this VM (see below).
       accuracy, exact case rate, needs-confirmation rate overall and per doc
       type/kind; skipped cases are reported separately.
 - [x] `docs/eval-results.md` records the real run: 15 evaluated, 15 skipped
-      (no Tesseract/poppler here), overall F1 0.6296, field accuracy 0.4595,
-      exact 0.60; lab reports 1.0 (9 cases), prescriptions 0.0 (6 cases; rule
-      parser puts frequency into `dosage` for single-line rows). Numbers were
-      not tuned; the failure is documented.
+      (no Tesseract/poppler here). Before the parser fix: overall F1 0.6296,
+      field accuracy 0.4595, exact 0.60 (prescriptions 0.0 because the rule
+      parser put frequency into `dosage` on single-line rows). After the
+      Phase 7 review fix (rerun): 27 TP, 0 FP, 0 FN, all metrics 1.0 on the
+      15 text-layer/text-stage cases; 15 OCR cases still skipped. Numbers
+      were not tuned; the earlier failure and the limits are documented.
 
 ### Medical safety
 
@@ -898,10 +900,10 @@ not run in this VM (see below).
 |-------|--------|
 | `black --check .` in `apps/api` | Pass: 77 files unchanged (black 26.12.0) |
 | `ruff check .` in `apps/api` | Pass |
-| `pytest -q` in `apps/api` | Pass: 255 tests (215 previous + 40 new in `tests/test_phase7_backend.py`) |
+| `pytest -q` in `apps/api` | Pass: 260 tests (215 previous + 45 new in `tests/test_phase7_backend.py`, including review-fix tests) |
 | `pglast` parse of `008_phase7_privacy.sql` | Pass: 22 statements |
 | YAML parse of CI, Compose files and pre-commit config | Pass (PyYAML) |
-| Eval script run (30 cases) | Exit 0; 15 evaluated, 15 skipped; results in `docs/eval-results.md` |
+| Eval script run (30 cases) | Exit 0; 15 evaluated, 15 skipped; rerun after parser fix: 27 TP, 0 FP, 0 FN, all metrics 1.0 on evaluated cases; results in `docs/eval-results.md` |
 | `npm run typecheck` in `apps/web` | Pass |
 | `npm run build` in `apps/web` | Pass (Vite build; chunk size warning only) |
 | `npm run lint` in `apps/web` | Pass: 0 errors, 5 `react-refresh/only-export-components` warnings |
@@ -927,6 +929,24 @@ Not checked here:
 - Full `pip-audit` against the heavy ML dependency set (torch/
   sentence-transformers not installed in this VM); CI will install and audit
   the full project environment.
+
+### Phase 7 fresh-eyes review fixes (2026-12-22)
+
+- [x] Rule parser: single-line prescriptions like
+      `1. Tab. Metformin 500 mg - Twice daily after food` now store dose and
+      frequency in separate fields; strength continuations (`500 mg + Vitamin
+      D3 250 IU`) stay in `dosage` and two-line prescriptions still work.
+- [x] Family delete and account delete now remove stored files first and stop
+      with 502 `STORAGE_ERROR` before changing rows if a file cannot be
+      removed. Missing objects count as already deleted, so a retry is safe.
+      Account delete checks the family-creator rule before any deletion, so a
+      refusal never leaves data half removed.
+- [x] Upload rejects Pillow decompression-bomb images with 422 instead of 500.
+- [x] 500 error logs no longer include `AppError` message text (upstream error
+      text can contain health data); only code, error type, method and safe
+      path are logged.
+- [x] Regression tests added (parser, image bomb, family file delete, creator
+      check, storage failure abort).
 
 Next live checks (when secrets and Docker are available):
 

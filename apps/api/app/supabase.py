@@ -320,8 +320,14 @@ class SupabaseGateway:
 
     async def delete_object(self, bucket: str, path: str) -> None:
         safe_path = quote(path, safe="/-._~")
-        await self._request(
-            "DELETE",
-            f"/storage/v1/object/{bucket}/{safe_path}",
-            error_cls=StorageError,
-        )
+        try:
+            await self._request(
+                "DELETE",
+                f"/storage/v1/object/{bucket}/{safe_path}",
+                error_cls=StorageError,
+            )
+        except StorageError as exc:
+            # A missing object already counts as deleted, so retries are safe.
+            if isinstance(exc.details, dict) and exc.details.get("upstream_status") == 404:
+                return
+            raise

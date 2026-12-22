@@ -15,7 +15,7 @@ from ..deps import (
     get_current_user,
     get_supabase,
 )
-from ..errors import ForbiddenError, ValidationAppError
+from ..errors import ForbiddenError, StorageError, ValidationAppError
 from ..schemas import (
     AccountDeleteResponse,
     ConsentGrantRequest,
@@ -237,6 +237,12 @@ async def delete_my_data(
         for family in families
         if family.get("role") == "owner" or family.get("created_by") == user.id
     }
+    # Check every owned family before any change, so a refusal never leaves
+    # files, rows or memberships half deleted.
+    for family in families:
+        if str(family["id"]) in owned_ids and str(family.get("created_by") or "") != user.id:
+            raise ForbiddenError("Only the family creator can delete this family.")
+
     settings: Settings = request.app.state.settings
     storage = StorageService(gateway, settings.documents_bucket, settings.effective_signed_url_ttl)
 
@@ -250,6 +256,14 @@ async def delete_my_data(
         stored_paths[family_id] = [
             path for path in (str(row.get("source_file_path") or "") for row in documents) if path
         ]
+
+    # Delete files first: the storage policy needs the caller to still be a
+    # family member, which the family cascade removes. Abort before touching
+    # rows if any file cannot be removed, so the user can retry safely.
+    for paths in stored_paths.values():
+        for path in paths:
+            if not await storage.delete(path):
+                raise StorageError("Stored files could not be deleted. Try again.")
 
     linked_members = await gateway.select(
         "family_members",
@@ -269,12 +283,6 @@ async def delete_my_data(
     for family in families:
         family_id = str(family["id"])
         if family_id in owned_ids:
-            if str(family.get("created_by") or "") != user.id:
-                raise ForbiddenError("Only the family creator can delete this family.")
-            # Delete files first: the storage policy needs the caller to still
-            # be a family member, which the family cascade removes.
-            for path in stored_paths.get(family_id, []):
-                await storage.delete(path)
             deleted = await gateway.delete("families", eq={"id": family_id})
             if not deleted:
                 raise ForbiddenError("Only the family creator can delete this family.")

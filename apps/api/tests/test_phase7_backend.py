@@ -29,9 +29,10 @@ from app.agents.guidance import (
 )
 from app.agents.lab_expert import LabRangeTable, get_range_table
 from app.agents.medicine_safety import MedicineSafetyAgent
+from app.agents.rule_parser import rule_extract_document
 from app.agents.trend_risk import TrendRiskAgent
 from app.deps import get_auth_admin, get_public_gateway, get_supabase
-from app.errors import OCRError, ValidationAppError
+from app.errors import OCRError, StorageError, ValidationAppError
 from app.llm.router import LLMRouter, build_providers
 from app.logging import JsonFormatter, safe_log_path
 from app.main import create_app
@@ -1100,6 +1101,127 @@ async def test_agent_outputs_contain_no_diagnostic_wording():
     assert safety.output is not None
     safety_text = json.dumps(safety.output.model_dump(mode="json"), ensure_ascii=False)
     assert contains_forbidden_medical_wording(safety_text) is None
+
+
+def test_single_line_prescription_splits_dosage_and_frequency():
+    doc = rule_extract_document(
+        "Rx:\n"
+        "1. Tab. Metformin 500 mg - Twice daily after food\n"
+        "2. Tab. Calcium Carbonate + Vitamin D3 500 mg - Once daily after lunch\n"
+    )
+    assert [(m.name, m.dosage, m.frequency) for m in doc.medicines] == [
+        ("Metformin", "500 mg", "Twice daily after food"),
+        ("Calcium Carbonate + Vitamin D3", "500 mg", "Once daily after lunch"),
+    ]
+
+    # The older two-line format and a strength continuation still work.
+    two_line = rule_extract_document(
+        "Rx:\n1. Tab. Amlodipine 5 mg\n   Morning once daily, after breakfast\n"
+    )
+    assert two_line.medicines[0].dosage == "5 mg"
+    assert two_line.medicines[0].frequency == "Morning once daily, after breakfast"
+
+    combo = rule_extract_document(
+        "Rx:\n1. Tab. Calcium Carbonate 500 mg + Vitamin D3 250 IU\n" "   Once daily after lunch\n"
+    )
+    medicine = combo.medicines[0]
+    assert medicine.name == "Calcium Carbonate"
+    assert medicine.dosage == "500 mg + Vitamin D3 250 IU"
+    assert medicine.frequency == "Once daily after lunch"
+
+
+def test_image_decompression_bomb_error_is_a_validation_error(monkeypatch):
+    def _bomb(*args, **kwargs):
+        raise Image.DecompressionBombError("image too large")
+
+    monkeypatch.setattr(Image, "open", _bomb)
+    with pytest.raises(ValidationAppError) as error:
+        validate_and_clean_upload(b"fake image bytes", "png", make_settings())
+    assert error.value.status_code == 422
+    assert error.value.details["max_image_pixels"] == 25_000_000
+
+
+def test_delete_family_removes_stored_files(client, fake_gateway):
+    relative = f"{FAMILY_ID}/{MEMBER_APPA}/family-delete.pdf"
+    fake_gateway.storage[("documents", relative)] = (b"%PDF-1.4\n", "application/pdf")
+    fake_gateway.add(
+        "documents",
+        id="doc-family-delete",
+        family_id=FAMILY_ID,
+        member_id=MEMBER_APPA,
+        source_file_path=f"documents/{relative}",
+    )
+    response = client.delete(f"/api/v1/families/{FAMILY_ID}", headers=auth_header(OWNER_ID))
+    assert response.status_code == 204, response.text
+    assert ("documents", relative) in fake_gateway.deleted_objects
+    assert ("documents", relative) not in fake_gateway.storage
+
+
+def test_delete_my_data_refuses_non_creator_before_any_change(api_app, client, fake_gateway):
+    relative = f"{FAMILY_ID}/{MEMBER_APPA}/keep.pdf"
+    fake_gateway.storage[("documents", relative)] = (b"%PDF-1.4\n", "application/pdf")
+    fake_gateway.add(
+        "documents",
+        id="doc-keep",
+        family_id=FAMILY_ID,
+        member_id=MEMBER_APPA,
+        source_file_path=f"documents/{relative}",
+    )
+    fake_gateway.add(
+        "consents",
+        user_id=OWNER_ID,
+        notice_version="2026-12-22",
+        purpose="health_data_processing",
+        granted=True,
+        granted_at="2026-12-22T09:00:00+00:00",
+    )
+    family = next(row for row in fake_gateway.tables["families"] if row["id"] == FAMILY_ID)
+    family["created_by"] = "another-user"
+
+    response = client.delete("/api/v1/me", headers=auth_header(OWNER_ID))
+    assert response.status_code == 403
+    assert response.json()["error"]["code"] == "FORBIDDEN"
+    assert any(row["id"] == FAMILY_ID for row in fake_gateway.tables["families"])
+    assert ("documents", relative) in fake_gateway.storage
+    assert not fake_gateway.deleted_objects
+    assert fake_gateway.deleted_auth_users == []
+    assert any(row.get("user_id") == OWNER_ID for row in fake_gateway.tables["consents"])
+    assert any(
+        row.get("family_id") == FAMILY_ID and row.get("user_id") == OWNER_ID
+        for row in fake_gateway.tables["family_users"]
+    )
+
+
+def test_delete_my_data_aborts_before_rows_when_storage_delete_fails(api_app, client, fake_gateway):
+    relative = f"{FAMILY_ID}/{MEMBER_APPA}/stuck.pdf"
+    fake_gateway.storage[("documents", relative)] = (b"%PDF-1.4\n", "application/pdf")
+    fake_gateway.add(
+        "documents",
+        id="doc-stuck",
+        family_id=FAMILY_ID,
+        member_id=MEMBER_APPA,
+        source_file_path=f"documents/{relative}",
+    )
+    fake_gateway.add(
+        "consents",
+        user_id=OWNER_ID,
+        notice_version="2026-12-22",
+        purpose="health_data_processing",
+        granted=True,
+        granted_at="2026-12-22T09:00:00+00:00",
+    )
+
+    async def _fail(bucket: str, path: str) -> None:
+        raise StorageError("storage down")
+
+    fake_gateway.delete_object = _fail  # type: ignore[method-assign]
+
+    response = client.delete("/api/v1/me", headers=auth_header(OWNER_ID))
+    assert response.status_code == 502
+    assert response.json()["error"]["code"] == "STORAGE_ERROR"
+    assert any(row["id"] == FAMILY_ID for row in fake_gateway.tables["families"])
+    assert any(row.get("user_id") == OWNER_ID for row in fake_gateway.tables["consents"])
+    assert fake_gateway.deleted_auth_users == []
 
 
 def test_phase7_migration_and_precommit_files_present():
