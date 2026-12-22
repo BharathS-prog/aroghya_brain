@@ -1,4 +1,5 @@
 import type { Session, User } from "@supabase/supabase-js";
+import { useQueryClient } from "@tanstack/react-query";
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 
 import { isSupabaseConfigured, supabase } from "../lib/supabase";
@@ -45,6 +46,7 @@ export function clearConsent(userId: string): void {
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {
+  const queryClient = useQueryClient();
   const [status, setStatus] = useState<AuthStatus>(
     supabase ? "loading" : "unconfigured",
   );
@@ -55,14 +57,27 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return;
     }
     let active = true;
-    void supabase.auth.getSession().then(({ data }) => {
-      if (!active) {
-        return;
+    void supabase.auth
+      .getSession()
+      .then(({ data }) => {
+        if (!active) {
+          return;
+        }
+        setSession(data.session ?? null);
+        setStatus("ready");
+      })
+      .catch(() => {
+        if (!active) {
+          return;
+        }
+        setSession(null);
+        setStatus("ready");
+      });
+    const { data: listener } = supabase.auth.onAuthStateChange((event, nextSession) => {
+      if (event === "SIGNED_OUT") {
+        // Do not leave one account's health data in memory for the next user.
+        queryClient.clear();
       }
-      setSession(data.session ?? null);
-      setStatus("ready");
-    });
-    const { data: listener } = supabase.auth.onAuthStateChange((_event, nextSession) => {
       setSession(nextSession);
       setStatus("ready");
     });
@@ -70,7 +85,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       active = false;
       listener.subscription.unsubscribe();
     };
-  }, []);
+  }, [queryClient]);
 
   const value = useMemo<AuthContextValue>(() => {
     return {
@@ -98,12 +113,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       },
       signOut: async () => {
         if (supabase) {
-          await supabase.auth.signOut();
+          try {
+            await supabase.auth.signOut();
+          } catch {
+            // The server call can fail when the session is gone or offline.
+          }
+          try {
+            await supabase.auth.signOut({ scope: "local" });
+          } catch {
+            // Ignore local storage errors.
+          }
         }
+        queryClient.clear();
         setSession(null);
       },
     };
-  }, [session, status]);
+  }, [queryClient, session, status]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

@@ -17,8 +17,7 @@ import type { TrendsResponse } from "../lib/types";
 import { useFamilySelection } from "../lib/useFamily";
 
 export default function HomePage() {
-  const { t, i18n } = useTranslation();
-  const language = i18n.language === "ta" ? "ta" : "en";
+  const { t } = useTranslation();
   const { families, familyId, family, selectFamily, isLoading, error } = useFamilySelection();
   const membersQuery = useMembers(familyId ?? undefined);
   const members = membersQuery.data ?? [];
@@ -178,9 +177,7 @@ export default function HomePage() {
         <Card className="mt-5">
           <p className="text-xs text-slate-600">{t("app.demoNote")}</p>
           <p className="mt-1 text-xs text-slate-600">{t("common.guidance")}</p>
-          <p className="mt-1 text-xs text-slate-600">
-            {language === "ta" ? t("common.emergencyNumbers") : t("common.emergencyNumbers")}
-          </p>
+          <p className="mt-1 text-xs text-slate-600">{t("common.emergencyNumbers")}</p>
         </Card>
       ) : null}
     </div>

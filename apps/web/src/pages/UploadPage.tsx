@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { useState, type DragEvent, type FormEvent } from "react";
+import { useState, type ChangeEvent, type DragEvent, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useSearchParams } from "react-router-dom";
 
@@ -20,14 +20,24 @@ import { useFamilySelection } from "../lib/useFamily";
 const MAX_BYTES = 10_000_000;
 const ALLOWED_EXTENSIONS = ["pdf", "jpg", "jpeg", "png", "webp"];
 const ALLOWED_MIME = ["application/pdf", "image/jpeg", "image/png", "image/webp"];
+const DOC_TYPES = [
+  "lab_report",
+  "prescription",
+  "discharge_summary",
+  "imaging",
+  "wearable_export",
+  "other",
+] as const;
 
 function validateFile(file: File, t: (key: string) => string): string | null {
   if (file.size > MAX_BYTES) {
     return t("upload.tooLarge");
   }
   const extension = file.name.toLowerCase().split(".").pop() ?? "";
-  const typeOk = ALLOWED_MIME.includes(file.type) || ALLOWED_EXTENSIONS.includes(extension);
-  if (!typeOk) {
+  const mime = (file.type || "").split(";")[0].trim().toLowerCase();
+  const typeOk =
+    !mime || mime === "application/octet-stream" || ALLOWED_MIME.includes(mime);
+  if (!ALLOWED_EXTENSIONS.includes(extension) || !typeOk) {
     return t("upload.badType");
   }
   return null;
@@ -44,6 +54,7 @@ export default function UploadPage() {
   const members = membersQuery.data ?? [];
 
   const [selectedMemberId, setSelectedMemberId] = useState<string | null>(null);
+  const [docType, setDocType] = useState<string>("lab_report");
   const [file, setFile] = useState<File | null>(null);
   const [clientError, setClientError] = useState<string | null>(null);
   const [phase, setPhase] = useState<UploadPhase>("idle");
@@ -65,6 +76,9 @@ export default function UploadPage() {
     enabled: Boolean(documentId) && phase === "uploaded",
     queryFn: () => apiFetch<DocumentOut>(`/api/v1/documents/${documentId}`),
     refetchInterval: (query) => {
+      if (query.state.status === "error") {
+        return false;
+      }
       const status = query.state.data?.status;
       if (!status || status === "processing") {
         return 1500;
@@ -94,6 +108,12 @@ export default function UploadPage() {
     setFile(selected);
   };
 
+  const handleFileInput = (event: ChangeEvent<HTMLInputElement>) => {
+    pickFile(event.target.files?.[0] ?? null);
+    // Reset so the same file can be picked again after an error.
+    event.target.value = "";
+  };
+
   const handleDrop = (event: DragEvent<HTMLDivElement>) => {
     event.preventDefault();
     const dropped = event.dataTransfer.files?.[0] ?? null;
@@ -114,7 +134,7 @@ export default function UploadPage() {
     formData.append("family_id", familyId);
     formData.append("member_id", memberId);
     formData.append("file", file);
-    formData.append("doc_type", "lab_report");
+    formData.append("doc_type", docType);
     formData.append("title", file.name);
     formData.append("language", language);
     try {
@@ -178,6 +198,24 @@ export default function UploadPage() {
                 </option>
               ))}
             </select>
+            <label
+              htmlFor="upload-doc-type"
+              className="mt-4 block text-sm font-medium text-slate-800"
+            >
+              {t("upload.docType")}
+            </label>
+            <select
+              id="upload-doc-type"
+              value={docType}
+              onChange={(event) => setDocType(event.target.value)}
+              className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-base focus:outline-none focus-visible:ring-2 focus-visible:ring-arogya-600 sm:max-w-sm"
+            >
+              {DOC_TYPES.map((type) => (
+                <option key={type} value={type}>
+                  {t(`upload.docTypes.${type}`)}
+                </option>
+              ))}
+            </select>
           </Card>
 
           <Card>
@@ -196,7 +234,7 @@ export default function UploadPage() {
                     className="sr-only"
                     accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp"
                     aria-label={t("upload.chooseFile")}
-                    onChange={(event) => pickFile(event.target.files?.[0] ?? null)}
+                    onChange={handleFileInput}
                   />
                 </label>
                 <label className="inline-flex cursor-pointer items-center justify-center rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-800 hover:bg-slate-50 focus-within:outline-none focus-within:ring-2 focus-within:ring-slate-500 focus-within:ring-offset-1">
@@ -207,7 +245,7 @@ export default function UploadPage() {
                     accept="image/jpeg,image/png,image/webp"
                     capture="environment"
                     aria-label={t("upload.camera")}
-                    onChange={(event) => pickFile(event.target.files?.[0] ?? null)}
+                    onChange={handleFileInput}
                   />
                 </label>
               </div>
@@ -261,26 +299,33 @@ export default function UploadPage() {
               ) : null}
 
               {phase === "uploaded" ? (
-                <div className="rounded-xl border border-slate-200 bg-white p-3">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-sm text-slate-700">{t("upload.selected")}:</span>
-                    <StatusBadge status={documentStatus} />
+                statusQuery.isError ? (
+                  <ErrorState
+                    error={statusQuery.error}
+                    onRetry={() => void statusQuery.refetch()}
+                  />
+                ) : (
+                  <div className="rounded-xl border border-slate-200 bg-white p-3">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-sm text-slate-700">{t("upload.selected")}:</span>
+                      <StatusBadge status={documentStatus} />
+                    </div>
+                    {documentStatus === "processing" ? (
+                      <p className="mt-1 text-sm text-slate-600">{t("upload.processing")}</p>
+                    ) : null}
+                    {documentStatus === "failed" ? (
+                      <p className="mt-1 text-sm text-red-800">{t("upload.failed")}</p>
+                    ) : null}
+                    {canReview && documentId ? (
+                      <Link
+                        to={`/documents/${documentId}/review`}
+                        className="mt-2 inline-block rounded-lg bg-arogya-700 px-3 py-2 text-sm font-medium text-white hover:bg-arogya-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-arogya-600"
+                      >
+                        {t("upload.review")}
+                      </Link>
+                    ) : null}
                   </div>
-                  {documentStatus === "processing" ? (
-                    <p className="mt-1 text-sm text-slate-600">{t("upload.processing")}</p>
-                  ) : null}
-                  {documentStatus === "failed" ? (
-                    <p className="mt-1 text-sm text-red-800">{t("upload.failed")}</p>
-                  ) : null}
-                  {canReview && documentId ? (
-                    <Link
-                      to={`/documents/${documentId}/review`}
-                      className="mt-2 inline-block rounded-lg bg-arogya-700 px-3 py-2 text-sm font-medium text-white hover:bg-arogya-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-arogya-600"
-                    >
-                      {t("upload.review")}
-                    </Link>
-                  ) : null}
-                </div>
+                )
               ) : null}
 
               {phase === "duplicate" ? (

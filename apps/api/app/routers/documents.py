@@ -373,6 +373,9 @@ async def review_document_extraction(
         existing = labs_by_id.get(edit.id)
         if existing is None:
             raise NotFoundError("Lab result not found in this document.")
+        previous_name = str(existing.get("test_name") or "").strip()
+        previous_numeric = _float_or_none(existing.get("value_numeric"))
+        previous_text = str(existing.get("value_text") or "").strip() or None
         merged: dict[str, Any] = {
             "id": edit.id,
             "test_name": existing.get("test_name"),
@@ -397,15 +400,35 @@ async def review_document_extraction(
             raise ValidationAppError("A lab value needs value_numeric or value_text.")
         merged["value_numeric"] = value_numeric
         merged["value_text"] = value_text
+        reference_low = _float_or_none(merged.get("reference_low"))
+        reference_high = _float_or_none(merged.get("reference_high"))
+        if (
+            reference_low is not None
+            and reference_high is not None
+            and reference_low > reference_high
+        ):
+            raise ValidationAppError("reference_low cannot be higher than reference_high.")
+        merged["reference_low"] = reference_low
+        merged["reference_high"] = reference_high
         number = value_numeric
         if number is None and value_text:
             number = _float_or_none(value_text.replace(",", ""))
+        changed_inputs = (
+            test_name.lower() != previous_name.lower()
+            or value_numeric != previous_numeric
+            or value_text != previous_text
+        )
         flag = str(merged.get("flag") or "unknown")
+        matched_rule = False
         test = table.match(test_name)
         if test is not None and number is not None:
             rule = select_range(test, age=age, gender=gender)
             if rule is not None:
                 flag = classify_with_rule(float(number), rule)
+                matched_rule = True
+        if not matched_rule and changed_inputs:
+            # The old flag describes the old value or test name, so clear it.
+            flag = "unknown"
         merged["flag"] = flag if flag in ALLOWED_LAB_FLAGS else "unknown"
         measured = merged.get("measured_at")
         merged["measured_at"] = str(measured)[:10] if measured else None

@@ -425,6 +425,44 @@ def test_review_validation_and_access_rules(api_app, client, fake_gateway):
     assert missing_member.status_code == 404
 
 
+def test_review_clears_stale_flag_and_rejects_inverted_reference_range(
+    api_app, client, fake_gateway
+):
+    _seed_document(fake_gateway)
+    path = f"/api/v1/documents/{DOC_ID}/extraction"
+
+    inverted = client.patch(
+        path,
+        headers=auth_header(OWNER_ID),
+        json={"lab_results": [{"id": "lab-hba1c", "reference_low": 9, "reference_high": 2}]},
+    )
+    assert inverted.status_code == 422
+    assert inverted.json()["error"]["code"] == "VALIDATION_ERROR"
+    assert fake_gateway.rpc_calls == []
+
+    unmatched = client.patch(
+        path,
+        headers=auth_header(OWNER_ID),
+        json={
+            "lab_results": [
+                {"id": "lab-hba1c", "test_name": "Zzz Unknown Test", "value_numeric": 12}
+            ]
+        },
+    )
+    assert unmatched.status_code == 200, unmatched.text
+    renamed = next(row for row in unmatched.json()["lab_results"] if row["id"] == "lab-hba1c")
+    assert renamed["flag"] == "unknown"
+
+    unit_only = client.patch(
+        path,
+        headers=auth_header(OWNER_ID),
+        json={"lab_results": [{"id": "lab-creat", "unit": "mg/dL"}]},
+    )
+    assert unit_only.status_code == 200, unit_only.text
+    unchanged = next(row for row in unit_only.json()["lab_results"] if row["id"] == "lab-creat")
+    assert unchanged["flag"] == "normal"
+
+
 # ---------------------------------------------------------------------------
 # Reminders list
 # ---------------------------------------------------------------------------
@@ -515,6 +553,20 @@ def test_delete_my_data_removes_owned_families_and_auth_user(api_app, client, fa
         relation="self",
         user_id=OWNER_ID,
     )
+    fake_gateway.add(
+        "documents",
+        id="doc-owned",
+        family_id=FAMILY_ID,
+        member_id="m-owner-owned",
+        source_file_path=f"{FAMILY_ID}/m-owner-owned/doc-owned.pdf",
+    )
+    fake_gateway.add(
+        "documents",
+        id="doc-other",
+        family_id="f-other",
+        member_id="m-owner-link",
+        source_file_path="f-other/m-owner-link/doc-other.pdf",
+    )
 
     response = client.delete("/api/v1/me", headers=auth_header(OWNER_ID))
     assert response.status_code == 200, response.text
@@ -527,6 +579,11 @@ def test_delete_my_data_removes_owned_families_and_auth_user(api_app, client, fa
         "auth_user_deleted": True,
     }
     assert fake_gateway.deleted_auth_users == [OWNER_ID]
+    assert (
+        "documents",
+        f"{FAMILY_ID}/m-owner-owned/doc-owned.pdf",
+    ) in fake_gateway.deleted_objects
+    assert not any(path.startswith("f-other/") for _, path in fake_gateway.deleted_objects)
     assert not any(row["id"] == FAMILY_ID for row in fake_gateway.tables["families"])
     assert any(row["id"] == "f-other" for row in fake_gateway.tables["families"])
     assert not any(
@@ -607,6 +664,7 @@ def test_migration_007_review_rpc_is_transactional_and_scoped():
         assert column in sql
     assert "security invoker" in sql.lower()
     assert "from public, anon" in sql
+    assert "fu.role = 'viewer'" in sql
     assert "grant execute on function public.review_document_extraction" in sql
     assert "lab_result_not_found" in sql
     assert "medication_not_found" in sql

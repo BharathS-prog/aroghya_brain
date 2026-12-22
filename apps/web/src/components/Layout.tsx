@@ -12,14 +12,13 @@ const NAV_ITEMS = [
 ];
 
 export default function Layout() {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const { signOut } = useAuth();
   const navigate = useNavigate();
   const language = currentLanguage();
 
   const changeLanguage = (next: "en" | "ta") => {
     applyLanguage(next);
-    void i18n.changeLanguage(next);
   };
 
   const handleSignOut = async () => {

@@ -3,17 +3,24 @@ import { useTranslation } from "react-i18next";
 import { Navigate, useNavigate } from "react-router-dom";
 
 import { clearConsent, recordConsent, useAuth } from "../auth/AuthContext";
-import { Button, ErrorState } from "../components/ui";
+import { Button, ErrorState, LoadingState } from "../components/ui";
 import { errorCode } from "../lib/api";
 import { useDeleteAccount } from "../lib/hooks";
 
 export default function ConsentPage() {
   const { t } = useTranslation();
-  const { user, signOut } = useAuth();
+  const { status, user, signOut } = useAuth();
   const navigate = useNavigate();
   const deleteAccount = useDeleteAccount();
   const [error, setError] = useState<unknown>(null);
 
+  if (status === "loading") {
+    return (
+      <main className="mx-auto w-full max-w-2xl px-4 py-8">
+        <LoadingState />
+      </main>
+    );
+  }
   if (!user) {
     return <Navigate to="/login" replace />;
   }

@@ -9,7 +9,7 @@ import { errorCode } from "../lib/api";
 import { useDeleteAccount, useExportData } from "../lib/hooks";
 
 export default function SettingsPage() {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const { user, signOut } = useAuth();
   const navigate = useNavigate();
   const language = currentLanguage();
@@ -21,7 +21,6 @@ export default function SettingsPage() {
 
   const changeLanguage = (next: "en" | "ta") => {
     applyLanguage(next);
-    void i18n.changeLanguage(next);
   };
 
   const handleExport = async () => {

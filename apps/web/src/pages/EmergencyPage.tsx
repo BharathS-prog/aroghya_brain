@@ -20,7 +20,7 @@ export default function EmergencyPage() {
   const { t, i18n } = useTranslation();
   const language = i18n.language === "ta" ? "ta" : "en";
   const { memberId } = useParams();
-  const { familyId, isLoading: familyLoading, error: familyError } = useFamilySelection();
+  const { familyId, family, isLoading: familyLoading, error: familyError } = useFamilySelection();
   const memberQuery = useMember(familyId ?? undefined, memberId);
   const createMutation = useCreateEmergency(familyId ?? undefined, memberId);
   const revokeMutation = useRevokeEmergency(familyId ?? undefined, memberId);
@@ -40,6 +40,7 @@ export default function EmergencyPage() {
     return <EmptyState title={t("app.notFound")} />;
   }
   const member = memberQuery.data;
+  const isOwner = family?.role === "owner";
 
   const generate = async () => {
     setStatusMessage(null);
@@ -77,7 +78,7 @@ export default function EmergencyPage() {
             >
               {t("review.backToMember")}
             </Link>
-            {created ? (
+            {!isOwner ? null : created ? (
               <Button
                 variant="danger"
                 onClick={() => void revoke()}
@@ -86,9 +87,18 @@ export default function EmergencyPage() {
                 {revokeMutation.isPending ? t("emergency.revoking") : t("emergency.revoke")}
               </Button>
             ) : (
-              <Button onClick={() => void generate()} disabled={createMutation.isPending}>
-                {createMutation.isPending ? t("emergency.creating") : t("emergency.create")}
-              </Button>
+              <>
+                <Button onClick={() => void generate()} disabled={createMutation.isPending}>
+                  {createMutation.isPending ? t("emergency.creating") : t("emergency.create")}
+                </Button>
+                <Button
+                  variant="secondary"
+                  onClick={() => void revoke()}
+                  disabled={revokeMutation.isPending}
+                >
+                  {revokeMutation.isPending ? t("emergency.revoking") : t("emergency.revoke")}
+                </Button>
+              </>
             )}
           </>
         }

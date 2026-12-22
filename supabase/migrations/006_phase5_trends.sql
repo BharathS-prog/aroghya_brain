@@ -180,7 +180,7 @@ create policy emergency_share_links_update_owner on public.emergency_share_links
   with check (public.is_family_owner(family_id));
 
 revoke all on table public.emergency_share_links from public, anon;
-grant select, insert, update, delete on table public.emergency_share_links to authenticated;
+grant select, insert, update on table public.emergency_share_links to authenticated;
 grant all on table public.emergency_share_links to service_role;
 
 -- ----------------------------------------------------------------------------

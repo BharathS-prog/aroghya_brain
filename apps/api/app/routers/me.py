@@ -5,8 +5,9 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
 
+from ..config import Settings
 from ..deps import (
     AuthAdmin,
     AuthUser,
@@ -14,7 +15,9 @@ from ..deps import (
     get_current_user,
     get_supabase,
 )
+from ..errors import ForbiddenError
 from ..schemas import AccountDeleteResponse
+from ..services.storage import StorageService
 from ..supabase import SupabaseGateway
 
 router = APIRouter(tags=["me"])
@@ -102,15 +105,17 @@ async def export_my_data(user: CurrentUser, gateway: Gateway) -> dict[str, Any]:
 
 @router.delete("/me", response_model=AccountDeleteResponse)
 async def delete_my_data(
+    request: Request,
     user: CurrentUser,
     gateway: Gateway,
     admin_delete: AdminDelete,
 ) -> AccountDeleteResponse:
     """Delete the user's health data and the Supabase Auth account.
 
-    Owned families are deleted (their rows cascade). For other families the
-    user's membership row is removed and any family_members link to the user
-    is cleared. The Auth user is deleted last with the service role key.
+    Owned families are deleted (their rows cascade) together with their stored
+    files. For other families the user's membership row is removed and any
+    family_members link to the user is cleared. The Auth user is deleted last
+    with the service role key.
     """
     families = await _user_families(gateway, user.id)
     owned_ids = {
@@ -118,6 +123,19 @@ async def delete_my_data(
         for family in families
         if family.get("role") == "owner" or family.get("created_by") == user.id
     }
+    settings: Settings = request.app.state.settings
+    storage = StorageService(gateway, settings.documents_bucket, settings.signed_url_ttl_seconds)
+
+    stored_paths: dict[str, list[str]] = {}
+    for family_id in owned_ids:
+        documents = await gateway.select(
+            "documents",
+            columns="source_file_path",
+            eq={"family_id": family_id},
+        )
+        stored_paths[family_id] = [
+            path for path in (str(row.get("source_file_path") or "") for row in documents) if path
+        ]
 
     linked_members = await gateway.select(
         "family_members",
@@ -137,7 +155,15 @@ async def delete_my_data(
     for family in families:
         family_id = str(family["id"])
         if family_id in owned_ids:
+            if str(family.get("created_by") or "") != user.id:
+                raise ForbiddenError("Only the family creator can delete this family.")
+            # Delete files first: the storage policy needs the caller to still
+            # be a family member, which the family cascade removes.
+            for path in stored_paths.get(family_id, []):
+                await storage.delete(path)
             deleted = await gateway.delete("families", eq={"id": family_id})
+            if not deleted:
+                raise ForbiddenError("Only the family creator can delete this family.")
             deleted_families += len(deleted)
         else:
             removed = await gateway.delete(

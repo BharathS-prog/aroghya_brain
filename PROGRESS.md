@@ -656,9 +656,10 @@ the live migration runs are still pending (see the end of this section).
       `emergency_contact_phone`.
 - [x] `supabase/migrations/007_phase6_review.sql`: `review_document_extraction`
       RPC (`SECURITY INVOKER`) validates that every row belongs to the document,
-      family and member, applies edits, and when `p_confirm` is true sets
-      `confirmed_by_user = true` on all rows of the document and the document
-      status to `reviewed`. Granted to `authenticated` and `service_role`.
+      family and member, rejects a `family_users` viewer with 42501, applies
+      edits, and when `p_confirm` is true sets `confirmed_by_user = true` on all
+      rows of the document and the document status to `reviewed`. Granted to
+      `authenticated` and `service_role`.
 - [x] New endpoints: `GET /api/v1/documents/{id}`,
       `GET /api/v1/documents/{id}/extraction`,
       `PATCH /api/v1/documents/{id}/extraction` (edit and confirm through the
@@ -667,10 +668,12 @@ the live migration runs are still pending (see the end of this section).
       `GET /api/v1/families/{fid}/members/{mid}/documents`,
       `GET /api/v1/families/{fid}/members/{mid}/reminders`,
       `GET /api/v1/me/export`, and `DELETE /api/v1/me`.
-- [x] `DELETE /api/v1/me` removes owned families, other memberships and
-      `family_members.user_id` links, then deletes the Auth user with the
-      service-role admin API. It returns 503 `SUPABASE_NOT_CONFIGURED` when
-      `SUPABASE_SERVICE_ROLE_KEY` is missing on the API server.
+- [x] `DELETE /api/v1/me` removes owned families (and their stored files),
+      other memberships and `family_members.user_id` links, then deletes the
+      Auth user with the service-role admin API. It returns 503
+      `SUPABASE_NOT_CONFIGURED` when `SUPABASE_SERVICE_ROLE_KEY` is missing on
+      the API server, and 403 before the Auth delete when a family is not owned
+      by the caller as creator.
 
 ### Frontend completed tasks (`apps/web`)
 
@@ -711,13 +714,34 @@ the live migration runs are still pending (see the end of this section).
       `RAG_SIMILARITY_THRESHOLD` default in `docker-compose.yml` now matches
       0.84.
 
+### Phase 6 review fixes (2026-12-22)
+
+- [x] Review endpoint: an edit that changes the test name or value but matches
+      no range rule now clears the stale flag to `unknown`; inverted reference
+      ranges (`reference_low > reference_high`) return 422.
+- [x] `DELETE /api/v1/me` deletes stored files for owned families before the
+      family rows, and refuses to delete a family when the caller is not its
+      creator (so the Auth user is not deleted while data remains).
+- [x] `review_document_extraction` rejects `family_users` viewers so a direct
+      RPC call cannot bypass the API write check; `006` no longer grants
+      `delete` on `emergency_share_links`.
+- [x] Web: sign-out and account deletion clear the Query cache, so cached
+      health data cannot show to the next user in the same tab; sign-out still
+      clears the local session when the server call fails.
+- [x] Web: upload lets the user pick the report type (was fixed to
+      `lab_report`), mirrors the API file-type check, resets the file input so
+      the same file can be picked again, and stops status polling on error.
+- [x] Web: member relations are translated, the consent page waits for auth
+      loading, and the emergency page shows owner-only actions only to the
+      owner (with a revoke option on reload).
+
 ### Phase 6 validation (2026-12-21)
 
 | Check | Result |
 |-------|--------|
 | `black --check .` in `apps/api` | Pass: 74 files unchanged |
 | `ruff check .` in `apps/api` | Pass |
-| `pytest -q` in `apps/api` | Pass: 214 tests (201 previous + 13 new in `tests/test_phase6_backend.py`) |
+| `pytest -q` in `apps/api` | Pass: 215 tests (201 previous + 14 new in `tests/test_phase6_backend.py`) |
 | `pglast` parse | Pass: `006` 35 statements, `007` 3 statements, seed 17 statements |
 | Emergency link access | Pass: owner create/revoke allowed; editor create/revoke 403 |
 | Extraction review | Pass: edits saved, confirm sets all rows `confirmed_by_user=true` and status `reviewed`; bad rows and duplicate ids 422; outsider 404 |

@@ -41,7 +41,10 @@ export default function MemberPage() {
     <div>
       <PageHeader
         title={memberLabel(member)}
-        subtitle={[member.relation, age !== null ? `${age} ${t("home.years")}` : null]
+        subtitle={[
+          t(`member.${member.relation}`, { defaultValue: member.relation }),
+          age !== null ? `${age} ${t("home.years")}` : null,
+        ]
           .filter(Boolean)
           .join(" · ")}
         actions={

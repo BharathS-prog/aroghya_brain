@@ -7,7 +7,9 @@
 --     and medications rows and marks the document status "reviewed".
 --
 -- SECURITY INVOKER keeps RLS in force for the signed-in user (or service
--- role). Any failed row check rolls back the whole call.
+-- role). Any failed row check rolls back the whole call. A viewer in
+-- family_users is rejected here so a direct RPC call cannot bypass the API
+-- role check.
 -- ============================================================================
 
 create or replace function public.review_document_extraction(
@@ -29,6 +31,18 @@ declare
   v_status text;
   v_item record;
 begin
+  if auth.uid() is not null
+     and exists (
+       select 1
+       from public.family_users fu
+       where fu.family_id = p_family_id
+         and fu.user_id = auth.uid()
+         and fu.role = 'viewer'
+     )
+  then
+    raise exception 'forbidden' using errcode = '42501';
+  end if;
+
   if not exists (
     select 1
     from public.documents d

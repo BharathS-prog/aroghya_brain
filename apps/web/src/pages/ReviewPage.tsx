@@ -213,6 +213,8 @@ export default function ReviewPage() {
     try {
       await apiFetch(`/api/v1/documents/${documentId}/extract`, { method: "POST" });
       await queryClient.invalidateQueries({ queryKey: ["documents", documentId, "extraction"] });
+      setLabEdits({});
+      setMedEdits({});
       setSuccessMessage(t("review.extractedNow"));
     } catch (caught) {
       setExtractError(caught);
