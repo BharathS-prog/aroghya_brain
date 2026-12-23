@@ -9,17 +9,109 @@ import {
   useProfile,
   useUpdateBilling,
 } from "../lib/hooks";
+import type { PilotProfileOut } from "../lib/types";
+
+function BillingForm({ profile }: { profile: PilotProfileOut }) {
+  const { t } = useTranslation();
+  const billing = useUpdateBilling();
+  const [gstin, setGstin] = useState(profile.gstin ?? "");
+  const [legalName, setLegalName] = useState(profile.legal_name ?? "");
+  const [billingAddress, setBillingAddress] = useState(profile.billing_address ?? "");
+  const [billingState, setBillingState] = useState(profile.billing_state ?? "");
+  const [postalCode, setPostalCode] = useState(profile.billing_postal_code ?? "");
+  const [message, setMessage] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const saveBilling = async (event: FormEvent) => {
+    event.preventDefault();
+    setMessage(null);
+    setError(null);
+    try {
+      await billing.mutateAsync({
+        gstin: gstin.trim() || null,
+        legal_name: legalName.trim() || null,
+        billing_address: billingAddress.trim() || null,
+        billing_state: billingState.trim() || null,
+        billing_postal_code: postalCode.trim() || null,
+      });
+      setMessage(t("plans.billingSaved"));
+    } catch (caught) {
+      setError(errorMessage(caught));
+    }
+  };
+
+  return (
+    <Card className="mt-5">
+      <h2 className="text-base font-semibold text-slate-900">{t("plans.billingTitle")}</h2>
+      <p className="mt-1 text-xs text-slate-600">{t("plans.billingHint")}</p>
+      {error ? (
+        <p role="alert" className="mt-3 rounded-lg border border-red-200 bg-red-50 p-2 text-sm text-red-900">
+          {error}
+        </p>
+      ) : null}
+      {message ? (
+        <p role="status" className="mt-3 rounded-lg border border-emerald-200 bg-emerald-50 p-2 text-sm text-emerald-900">
+          {message}
+        </p>
+      ) : null}
+      <form onSubmit={(event) => void saveBilling(event)} className="mt-3 grid gap-3 sm:grid-cols-2">
+        <label className="text-xs font-medium text-slate-700">
+          {t("plans.gstin")}
+          <input
+            value={gstin}
+            onChange={(event) => setGstin(event.target.value)}
+            placeholder="33ABCDE1234F1Z5"
+            className="mt-1 w-full rounded-lg border border-slate-300 px-2 py-1.5 text-sm"
+          />
+        </label>
+        <label className="text-xs font-medium text-slate-700">
+          {t("plans.legalName")}
+          <input
+            value={legalName}
+            onChange={(event) => setLegalName(event.target.value)}
+            className="mt-1 w-full rounded-lg border border-slate-300 px-2 py-1.5 text-sm"
+          />
+        </label>
+        <label className="text-xs font-medium text-slate-700 sm:col-span-2">
+          {t("plans.billingAddress")}
+          <input
+            value={billingAddress}
+            onChange={(event) => setBillingAddress(event.target.value)}
+            className="mt-1 w-full rounded-lg border border-slate-300 px-2 py-1.5 text-sm"
+          />
+        </label>
+        <label className="text-xs font-medium text-slate-700">
+          {t("plans.billingState")}
+          <input
+            value={billingState}
+            onChange={(event) => setBillingState(event.target.value)}
+            className="mt-1 w-full rounded-lg border border-slate-300 px-2 py-1.5 text-sm"
+          />
+        </label>
+        <label className="text-xs font-medium text-slate-700">
+          {t("plans.postalCode")}
+          <input
+            value={postalCode}
+            onChange={(event) => setPostalCode(event.target.value)}
+            className="mt-1 w-full rounded-lg border border-slate-300 px-2 py-1.5 text-sm"
+          />
+        </label>
+        <div className="sm:col-span-2">
+          <Button type="submit" disabled={billing.isPending}>
+            {billing.isPending ? t("plans.saving") : t("plans.saveBilling")}
+          </Button>
+        </div>
+      </form>
+      <p className="mt-2 text-xs text-slate-500">{t("plans.noCardData")}</p>
+    </Card>
+  );
+}
 
 export default function PlansPage() {
   const { t } = useTranslation();
   const plansQuery = usePlans();
   const profileQuery = useProfile();
   const subscription = useCreateSubscription();
-  const billing = useUpdateBilling();
-  const [gstin, setGstin] = useState("");
-  const [legalName, setLegalName] = useState("");
-  const [billingState, setBillingState] = useState("");
-  const [postalCode, setPostalCode] = useState("");
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -47,23 +139,6 @@ export default function PlansPage() {
           ? `${t("plans.subscriptionStarted")} ${result.short_url}`
           : t("plans.subscriptionStarted"),
       );
-    } catch (caught) {
-      setError(errorMessage(caught));
-    }
-  };
-
-  const saveBilling = async (event: FormEvent) => {
-    event.preventDefault();
-    setMessage(null);
-    setError(null);
-    try {
-      await billing.mutateAsync({
-        gstin: gstin.trim() || null,
-        legal_name: legalName.trim() || null,
-        billing_state: billingState.trim() || null,
-        billing_postal_code: postalCode.trim() || null,
-      });
-      setMessage(t("plans.billingSaved"));
     } catch (caught) {
       setError(errorMessage(caught));
     }
@@ -133,54 +208,20 @@ export default function PlansPage() {
       </div>
       <p className="mt-3 text-xs text-slate-600">{t("plans.testModeNote")}</p>
 
-      <Card className="mt-5">
-        <h2 className="text-base font-semibold text-slate-900">{t("plans.billingTitle")}</h2>
-        <p className="mt-1 text-xs text-slate-600">{t("plans.billingHint")}</p>
-        <form onSubmit={(event) => void saveBilling(event)} className="mt-3 grid gap-3 sm:grid-cols-2">
-          <label className="text-xs font-medium text-slate-700">
-            {t("plans.gstin")}
-            <input
-              value={gstin}
-              onChange={(event) => setGstin(event.target.value)}
-              placeholder={profile?.gstin ?? "33ABCDE1234F1Z5"}
-              className="mt-1 w-full rounded-lg border border-slate-300 px-2 py-1.5 text-sm"
-            />
-          </label>
-          <label className="text-xs font-medium text-slate-700">
-            {t("plans.legalName")}
-            <input
-              value={legalName}
-              onChange={(event) => setLegalName(event.target.value)}
-              placeholder={profile?.legal_name ?? ""}
-              className="mt-1 w-full rounded-lg border border-slate-300 px-2 py-1.5 text-sm"
-            />
-          </label>
-          <label className="text-xs font-medium text-slate-700">
-            {t("plans.billingState")}
-            <input
-              value={billingState}
-              onChange={(event) => setBillingState(event.target.value)}
-              placeholder={profile?.billing_state ?? ""}
-              className="mt-1 w-full rounded-lg border border-slate-300 px-2 py-1.5 text-sm"
-            />
-          </label>
-          <label className="text-xs font-medium text-slate-700">
-            {t("plans.postalCode")}
-            <input
-              value={postalCode}
-              onChange={(event) => setPostalCode(event.target.value)}
-              placeholder={profile?.billing_postal_code ?? ""}
-              className="mt-1 w-full rounded-lg border border-slate-300 px-2 py-1.5 text-sm"
-            />
-          </label>
-          <div className="sm:col-span-2">
-            <Button type="submit" disabled={billing.isPending}>
-              {billing.isPending ? t("plans.saving") : t("plans.saveBilling")}
-            </Button>
-          </div>
-        </form>
-        <p className="mt-2 text-xs text-slate-500">{t("plans.noCardData")}</p>
-      </Card>
+      {profile ? (
+        <BillingForm
+          key={
+            [
+              profile.gstin,
+              profile.legal_name,
+              profile.billing_address,
+              profile.billing_state,
+              profile.billing_postal_code,
+            ].join("|") || "empty"
+          }
+          profile={profile}
+        />
+      ) : null}
     </div>
   );
 }

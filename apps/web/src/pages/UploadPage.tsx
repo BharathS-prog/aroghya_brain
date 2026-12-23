@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { useState, type ChangeEvent, type DragEvent, type FormEvent } from "react";
+import { useEffect, useState, type ChangeEvent, type DragEvent, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useSearchParams } from "react-router-dom";
 
@@ -103,23 +103,45 @@ export default function UploadPage() {
     retry: false,
   });
 
+  const pagesStatusQuery = useQuery({
+    queryKey: queryKeys.documentStatus(pagesDocumentId ?? ""),
+    enabled: Boolean(pagesDocumentId) && pagesPhase === "uploaded",
+    queryFn: () => apiFetch<DocumentOut>(`/api/v1/documents/${pagesDocumentId}`),
+    refetchInterval: (query) => {
+      if (query.state.status === "error") {
+        return false;
+      }
+      const status = query.state.data?.status;
+      if (!status || status === "processing") {
+        return 1500;
+      }
+      return false;
+    },
+    retry: false,
+  });
+
   const updatePreview = (next: File | null) => {
-    setPreviewUrl((previous) => {
-      if (previous) {
-        try {
-          URL.revokeObjectURL(previous);
-        } catch {
-          // Ignore browsers without object URLs.
-        }
-      }
-      if (!next) return null;
-      try {
-        return URL.createObjectURL(next);
-      } catch {
-        return null;
-      }
-    });
+    if (!next) {
+      setPreviewUrl(null);
+      return;
+    }
+    try {
+      setPreviewUrl(URL.createObjectURL(next));
+    } catch {
+      setPreviewUrl(null);
+    }
   };
+
+  useEffect(() => {
+    if (!previewUrl) return;
+    return () => {
+      try {
+        URL.revokeObjectURL(previewUrl);
+      } catch {
+        // Ignore browsers without object URLs.
+      }
+    };
+  }, [previewUrl]);
 
   const pickFile = (selected: File | null) => {
     setUploadError(null);
@@ -594,12 +616,23 @@ export default function UploadPage() {
               ) : null}
             </div>
             {pagesPhase === "uploaded" && pagesDocumentId ? (
-              <Link
-                to={`/documents/${pagesDocumentId}/review`}
-                className="mt-3 inline-block rounded-lg bg-arogya-700 px-3 py-2 text-sm font-medium text-white hover:bg-arogya-800"
-              >
-                {t("upload.review")}
-              </Link>
+              <div className="mt-3">
+                {pagesStatusQuery.isError ? (
+                  <ErrorState
+                    error={pagesStatusQuery.error}
+                    onRetry={() => void pagesStatusQuery.refetch()}
+                  />
+                ) : (pagesStatusQuery.data?.status ?? "processing") === "processing" ? (
+                  <p className="text-sm text-slate-600">{t("upload.processing")}</p>
+                ) : (
+                  <Link
+                    to={`/documents/${pagesDocumentId}/review`}
+                    className="inline-block rounded-lg bg-arogya-700 px-3 py-2 text-sm font-medium text-white hover:bg-arogya-800"
+                  >
+                    {t("upload.review")}
+                  </Link>
+                )}
+              </div>
             ) : null}
             {pagesPhase === "error" ? (
               <div className="mt-3">

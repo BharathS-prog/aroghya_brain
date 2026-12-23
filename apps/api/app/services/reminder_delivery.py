@@ -9,9 +9,10 @@ from __future__ import annotations
 
 import logging
 import smtplib
-from datetime import UTC, datetime, time
+from datetime import UTC, datetime, time, timedelta, timezone
 from email.message import EmailMessage
 from typing import Any, Protocol
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from starlette.concurrency import run_in_threadpool
 
@@ -71,6 +72,15 @@ def _parse_hhmm(value: Any, default: time) -> time:
         return default
 
 
+def local_time(reference: datetime, tz_name: str) -> datetime:
+    """Convert to the reminder timezone, falling back to IST when unavailable."""
+    try:
+        zone: Any = ZoneInfo(tz_name or "Asia/Kolkata")
+    except (ZoneInfoNotFoundError, ValueError):
+        zone = timezone(timedelta(hours=5, minutes=30))
+    return reference.astimezone(zone)
+
+
 def in_quiet_hours(now: datetime, start_value: Any, end_value: Any) -> bool:
     """Return True when local time is inside quiet hours (overnight allowed)."""
     start = _parse_hhmm(start_value, time(21, 0))
@@ -115,7 +125,7 @@ class ReminderDeliveryService:
         rows = await self._gateway.select(
             "whatsapp_links",
             columns="*",
-            eq={"family_id": family_id, "member_id": member_id},
+            eq={"family_id": family_id, "member_id": member_id, "is_active": True},
         )
         for row in rows:
             if row.get("verified_at"):
@@ -146,6 +156,7 @@ class ReminderDeliveryService:
 
     async def deliver_due(self, *, now: datetime | None = None) -> dict[str, Any]:
         reference = now or datetime.now(UTC)
+        local_reference = local_time(reference, self._settings.reminder_timezone)
         today = reference.date().isoformat()
         rows = await self._gateway.select("reminders", columns="*", eq={"is_active": True})
         summary = {
@@ -175,7 +186,7 @@ class ReminderDeliveryService:
                 continue
             profile = await self._profile_for_family(str(reminder.get("family_id") or ""))
             if in_quiet_hours(
-                reference,
+                local_reference,
                 profile.get("quiet_hours_start"),
                 profile.get("quiet_hours_end"),
             ):

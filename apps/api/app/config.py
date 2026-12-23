@@ -120,6 +120,9 @@ class Settings(BaseSettings):
     smtp_pass: str = ""
     smtp_from: str = ""
 
+    # Timezone used to check reminder quiet hours (IANA name).
+    reminder_timezone: str = "Asia/Kolkata"
+
     @property
     def cors_origin_list(self) -> list[str]:
         return [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]

@@ -23,12 +23,15 @@ from ..deps import (
     require_family_role,
 )
 from ..errors import (
+    DatabaseError,
     ForbiddenError,
     InvalidSignatureError,
     NotFoundError,
     PaymentNotConfiguredError,
+    PlanLimitError,
     ValidationAppError,
 )
+from ..rate_limit import limiter
 from ..schemas import (
     BillingDetailsUpdate,
     FeedbackRequest,
@@ -55,6 +58,8 @@ from ..services.documents import (
     validate_and_clean_upload,
 )
 from ..services.plans import (
+    effective_plan_code,
+    enforce_upload_limit,
     get_plan,
     list_plans,
     member_count,
@@ -112,27 +117,38 @@ def _razorpay_service(request: Request) -> RazorpayService:
     )
 
 
-async def _ensure_profile(gateway: SupabaseGateway, user: AuthUser) -> dict[str, Any]:
-    rows = await gateway.select("pilot_profiles", columns="*", eq={"user_id": user.id}, limit=1)
-    if rows:
-        return rows[0]
-    inserted = await gateway.insert(
-        "pilot_profiles",
-        {
-            "user_id": user.id,
-            "email": user.email,
-            "plan_code": "free_pilot",
-            "plan_status": "free_pilot",
-        },
-    )
-    if inserted:
-        return inserted[0]
+def _default_profile(user: AuthUser) -> dict[str, Any]:
     return {
         "user_id": user.id,
         "email": user.email,
         "plan_code": "free_pilot",
         "plan_status": "free_pilot",
     }
+
+
+async def _ensure_profile(
+    gateway: SupabaseGateway, user: AuthUser, *, create: bool = True
+) -> dict[str, Any]:
+    rows = await gateway.select("pilot_profiles", columns="*", eq={"user_id": user.id}, limit=1)
+    if rows:
+        return rows[0]
+    if not create:
+        # Do not create a row on a plain read: an invite code must still be
+        # redeemable after the user opens the onboarding page.
+        return _default_profile(user)
+    try:
+        inserted = await gateway.insert(
+            "pilot_profiles",
+            {"user_id": user.id, "email": user.email},
+        )
+    except DatabaseError:
+        rows = await gateway.select("pilot_profiles", columns="*", eq={"user_id": user.id}, limit=1)
+        if rows:
+            return rows[0]
+        raise
+    if inserted:
+        return inserted[0]
+    return _default_profile(user)
 
 
 async def _profile_out(
@@ -143,6 +159,8 @@ async def _profile_out(
 ) -> PilotProfileOut:
     plan_code = str(profile.get("plan_code") or "free_pilot")
     plan = await get_plan(gateway, plan_code)
+    limit_code = effective_plan_code(profile)
+    limit_plan = plan if limit_code == plan_code else await get_plan(gateway, limit_code)
     owned = await gateway.select("families", columns="id", eq={"created_by": user.id})
     members = 0
     for family in owned:
@@ -151,8 +169,8 @@ async def _profile_out(
     usage = UsageOut(
         members=members,
         uploads_this_month=uploads,
-        max_members=int(plan.get("max_members") or 0) or None,
-        max_uploads_per_month=int(plan.get("max_uploads_per_month") or 0) or None,
+        max_members=int(limit_plan.get("max_members") or 0) or None,
+        max_uploads_per_month=int(limit_plan.get("max_uploads_per_month") or 0) or None,
     )
     return PilotProfileOut(
         user_id=user.id,
@@ -197,7 +215,9 @@ async def get_plans(user: CurrentUser, gateway: Gateway) -> list[PlanOut]:
     response_model=InviteRedeemResponse,
     status_code=status.HTTP_201_CREATED,
 )
+@limiter.limit("20/hour")
 async def redeem_invite_code(
+    request: Request,
     payload: InviteRedeemRequest,
     user: CurrentUser,
     gateway: Gateway,
@@ -218,7 +238,7 @@ async def redeem_invite_code(
 @router.get("/me/profile", response_model=PilotProfileOut)
 async def get_my_profile(request: Request, user: CurrentUser, gateway: Gateway) -> PilotProfileOut:
     settings: Settings = request.app.state.settings
-    profile = await _ensure_profile(gateway, user)
+    profile = await _ensure_profile(gateway, user, create=False)
     return await _profile_out(gateway, user, profile, settings)
 
 
@@ -277,6 +297,7 @@ async def create_my_subscription(
     request: Request,
     user: CurrentUser,
     gateway: Gateway,
+    admin_gateway: AdminGateway,
 ) -> SubscriptionOut:
     profile = await _ensure_profile(gateway, user)
     plan = await get_plan(gateway, payload.plan_code)
@@ -286,7 +307,7 @@ async def create_my_subscription(
         profile=profile,
     )
     subscription_id = str(result["subscription_id"])
-    await gateway.update(
+    await admin_gateway.update(
         "pilot_profiles",
         {
             "plan_code": payload.plan_code,
@@ -327,7 +348,9 @@ async def razorpay_webhook(
     if not isinstance(payload, dict):
         raise ValidationAppError("The webhook body must be a JSON object.")
     event = str(payload.get("event") or "")
-    entity = payload.get("payload", {}).get("subscription", {}).get("entity", {})
+    raw_payload = payload.get("payload")
+    raw_subscription = raw_payload.get("subscription") if isinstance(raw_payload, dict) else None
+    entity = raw_subscription.get("entity") if isinstance(raw_subscription, dict) else None
     if not isinstance(entity, dict):
         entity = {}
     subscription_id = str(entity.get("id") or "").strip()
@@ -355,7 +378,7 @@ async def razorpay_webhook(
                 patch["plan_status"] = status_by_event[event]
             notes = entity.get("notes")
             plan_code = notes.get("plan_code") if isinstance(notes, dict) else None
-            if plan_code in {"free_pilot", "family_monthly", "family_yearly"}:
+            if plan_code in {"family_monthly", "family_yearly"}:
                 patch["plan_code"] = plan_code
             if patch:
                 await admin_gateway.update(
@@ -371,11 +394,13 @@ async def razorpay_webhook(
 # WhatsApp number linking with OTP and the incoming-media webhook
 # ---------------------------------------------------------------------------
 @router.post("/me/whatsapp/otp", response_model=WhatsAppOtpResponse)
+@limiter.limit("10/hour")
 async def request_whatsapp_otp(
     payload: WhatsAppOtpRequest,
     request: Request,
     user: CurrentUser,
     gateway: Gateway,
+    admin_gateway: AdminGateway,
 ) -> WhatsAppOtpResponse:
     await require_family_role(gateway, user, payload.family_id, write=True)
     members = await gateway.select(
@@ -390,7 +415,11 @@ async def request_whatsapp_otp(
     otp = generate_otp()
     expires_at = _now() + timedelta(minutes=max(1, settings.whatsapp_otp_ttl_minutes))
     phone = normalize_phone(payload.phone)
-    existing = await gateway.select("whatsapp_links", columns="*", eq={"phone": phone}, limit=1)
+    # Use the service gateway for link rows so a phone linked to another
+    # account is detected instead of hitting the unique index.
+    existing = await admin_gateway.select(
+        "whatsapp_links", columns="*", eq={"phone": phone}, limit=1
+    )
     row = {
         "user_id": user.id,
         "family_id": payload.family_id,
@@ -405,9 +434,9 @@ async def request_whatsapp_otp(
     if existing:
         if str(existing[0].get("user_id")) not in {user.id, ""}:
             raise ValidationAppError("This phone number is already linked to another account.")
-        await gateway.update("whatsapp_links", row, eq={"id": str(existing[0]["id"])})
+        await admin_gateway.update("whatsapp_links", row, eq={"id": str(existing[0]["id"])})
     else:
-        await gateway.insert("whatsapp_links", row)
+        await admin_gateway.insert("whatsapp_links", row)
     client = _whatsapp_client(request)
     delivered = False
     if getattr(client, "configured", False):
@@ -431,10 +460,10 @@ async def request_whatsapp_otp(
 async def verify_whatsapp_otp(
     payload: WhatsAppVerifyRequest,
     user: CurrentUser,
-    gateway: Gateway,
+    admin_gateway: AdminGateway,
 ) -> WhatsAppLinkOut:
     phone = normalize_phone(payload.phone)
-    rows = await gateway.select(
+    rows = await admin_gateway.select(
         "whatsapp_links",
         columns="*",
         eq={"phone": phone, "user_id": user.id},
@@ -457,14 +486,14 @@ async def verify_whatsapp_otp(
         raise ValidationAppError("This code has expired. Request a new code.")
     stored_hash = str(link.get("otp_hash") or "")
     if not stored_hash or not hmac.compare_digest(stored_hash, hash_otp(payload.otp)):
-        await gateway.update(
+        await admin_gateway.update(
             "whatsapp_links",
             {"otp_attempts": attempts + 1},
             eq={"id": str(link["id"])},
         )
         raise ValidationAppError("The code is not correct.")
     now_iso = _now().isoformat()
-    updated = await gateway.update(
+    updated = await admin_gateway.update(
         "whatsapp_links",
         {"verified_at": now_iso, "otp_hash": None, "otp_expires_at": None, "otp_attempts": 0},
         eq={"id": str(link["id"])},
@@ -512,6 +541,8 @@ async def unlink_whatsapp(link_id: UUID, user: CurrentUser, gateway: Gateway) ->
 @router.get("/webhooks/whatsapp")
 async def whatsapp_webhook_verify(request: Request) -> PlainTextResponse:
     settings: Settings = request.app.state.settings
+    if not settings.whatsapp_upload_enabled:
+        raise NotFoundError("WhatsApp upload is not enabled.")
     mode = request.query_params.get("hub.mode")
     token = request.query_params.get("hub.verify_token")
     challenge = request.query_params.get("hub.challenge") or ""
@@ -574,6 +605,14 @@ async def whatsapp_webhook(
         member_id = str(link.get("member_id") or "")
         user_id = str(link.get("user_id") or "")
         if not family_id or not member_id or not user_id:
+            continue
+        try:
+            await enforce_upload_limit(admin_gateway, user_id)
+        except PlanLimitError:
+            await client.send_text(
+                message["from"],
+                "Your monthly upload limit has been reached. Open the app to upgrade.",
+            )
             continue
         digest = hashlib.sha256(cleaned).hexdigest()
         duplicate = await admin_gateway.select(

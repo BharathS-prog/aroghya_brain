@@ -42,6 +42,15 @@ def plan_defaults(code: str | None) -> dict[str, Any]:
     return dict(DEFAULT_PLANS.get(code or "free_pilot", DEFAULT_PLANS["free_pilot"]))
 
 
+def effective_plan_code(profile: dict[str, Any]) -> str:
+    """Paid limits apply only after payment is active; otherwise use the free pilot."""
+    plan_code = str(profile.get("plan_code") or "free_pilot")
+    status = str(profile.get("plan_status") or "free_pilot")
+    if plan_code != "free_pilot" and status != "active":
+        return "free_pilot"
+    return plan_code
+
+
 async def list_plans(gateway: Any) -> list[dict[str, Any]]:
     rows = await gateway.select("plans", columns="*", eq={"is_active": True}, order="price_inr.asc")
     if not rows:
@@ -96,7 +105,7 @@ async def enforce_member_limit(gateway: Any, family_id: str) -> None:
     profile = await get_profile(gateway, str(owner_id))
     if profile is None:
         return
-    plan = await get_plan(gateway, str(profile.get("plan_code") or "free_pilot"))
+    plan = await get_plan(gateway, effective_plan_code(profile))
     limit = int(plan.get("max_members") or 0)
     if limit <= 0:
         return
@@ -113,7 +122,7 @@ async def enforce_upload_limit(gateway: Any, user_id: str) -> None:
     profile = await get_profile(gateway, user_id)
     if profile is None:
         return
-    plan = await get_plan(gateway, str(profile.get("plan_code") or "free_pilot"))
+    plan = await get_plan(gateway, effective_plan_code(profile))
     limit = int(plan.get("max_uploads_per_month") or 0)
     if limit <= 0:
         return

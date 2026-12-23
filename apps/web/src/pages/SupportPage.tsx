@@ -1,17 +1,18 @@
 import { useTranslation } from "react-i18next";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 
 import { Card, PageHeader } from "../components/ui";
 
 const SUPPORT_EMAIL = import.meta.env.VITE_SUPPORT_EMAIL || "support@arogyabrain.local";
 
+function mailto(subject: string): string {
+  return `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent(subject)}`;
+}
+
 export default function SupportPage() {
   const { t } = useTranslation();
-  const params = new URLSearchParams(window.location.search);
-  const report = params.get("report") === "wrong";
-  const mailto = `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent(
-    report ? "Report a wrong result" : "Support request",
-  )}`;
+  const [searchParams] = useSearchParams();
+  const fromReview = searchParams.get("report") === "wrong";
 
   return (
     <div>
@@ -22,12 +23,17 @@ export default function SupportPage() {
           {t("common.guidance")}
         </p>
       </div>
+      {fromReview ? (
+        <p role="note" className="mb-4 rounded-xl border border-amber-200 bg-white p-3 text-sm text-slate-800">
+          {t("support.reportHint")}
+        </p>
+      ) : null}
       <div className="grid gap-4 sm:grid-cols-2">
         <Card>
           <h2 className="text-base font-semibold text-slate-900">{t("support.contactTitle")}</h2>
           <p className="mt-1 text-sm text-slate-700">{t("support.contactBody")}</p>
           <a
-            href={mailto}
+            href={mailto("Support request")}
             className="mt-3 inline-flex rounded-lg bg-arogya-700 px-3 py-2 text-sm font-semibold text-white hover:bg-arogya-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-arogya-600"
           >
             {t("support.contactButton")}
@@ -37,12 +43,12 @@ export default function SupportPage() {
         <Card>
           <h2 className="text-base font-semibold text-slate-900">{t("support.reportTitle")}</h2>
           <p className="mt-1 text-sm text-slate-700">{t("support.reportBody")}</p>
-          <Link
-            to="/support?report=wrong"
+          <a
+            href={mailto("Report a wrong result")}
             className="mt-3 inline-flex rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-900 hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-500"
           >
             {t("support.reportButton")}
-          </Link>
+          </a>
           <p className="mt-2 text-xs text-slate-600">{t("support.reportHint")}</p>
         </Card>
         <Card>

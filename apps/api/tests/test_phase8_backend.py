@@ -243,6 +243,43 @@ def test_plan_limits_are_enforced_for_members_and_uploads(client, fake_gateway):
     assert usage["uploads_this_month"] == 20
 
 
+def test_pending_payment_keeps_free_pilot_limits(client, fake_gateway):
+    fake_gateway.add(
+        "pilot_profiles",
+        user_id=OWNER_ID,
+        email="owner@test.local",
+        plan_code="family_monthly",
+        plan_status="pending_payment",
+    )
+    for index in range(3):
+        fake_gateway.add(
+            "family_members",
+            id=f"a0000000-0000-4000-8000-00000000030{index}",
+            family_id=FAMILY_ID,
+            display_name=f"Pending extra {index}",
+            relation="other",
+        )
+    blocked = client.post(
+        f"/api/v1/families/{FAMILY_ID}/members",
+        headers=auth_header(OWNER_ID),
+        json={"display_name": "One more", "relation": "other"},
+    )
+    assert blocked.status_code == 403, blocked.text
+    assert blocked.json()["error"]["code"] == "PLAN_LIMIT_REACHED"
+
+    profile = client.get("/api/v1/me/profile", headers=auth_header(OWNER_ID))
+    assert profile.status_code == 200
+    assert profile.json()["plan_status"] == "pending_payment"
+    assert profile.json()["usage"]["max_members"] == 5
+
+
+def test_profile_read_does_not_create_row_before_invite(client, fake_gateway):
+    profile = client.get("/api/v1/me/profile", headers=auth_header(EDITOR_ID))
+    assert profile.status_code == 200, profile.text
+    assert profile.json()["plan_code"] == "free_pilot"
+    assert not any(row.get("user_id") == EDITOR_ID for row in fake_gateway.tables["pilot_profiles"])
+
+
 def test_profile_onboarding_billing_and_plans(client):
     plans = client.get("/api/v1/plans", headers=auth_header(OWNER_ID))
     assert plans.status_code == 200

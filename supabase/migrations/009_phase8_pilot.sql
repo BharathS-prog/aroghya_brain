@@ -133,8 +133,21 @@ create policy pilot_profiles_update_own on public.pilot_profiles
   using (user_id = auth.uid())
   with check (user_id = auth.uid());
 
+-- Users may edit only their own onboarding, reminder and billing fields.
+-- plan_code, plan_status and razorpay_subscription_id are written by the
+-- server (service role) and are not in these column grants.
 revoke all on table public.pilot_profiles from public, anon;
-grant select, insert, update on table public.pilot_profiles to authenticated;
+grant select on table public.pilot_profiles to authenticated;
+grant insert (
+  user_id, email, onboarding_step, onboarding_complete,
+  quiet_hours_start, quiet_hours_end, email_opt_in, whatsapp_opt_in,
+  gstin, legal_name, billing_address, billing_state, billing_postal_code
+) on table public.pilot_profiles to authenticated;
+grant update (
+  onboarding_step, onboarding_complete,
+  quiet_hours_start, quiet_hours_end, email_opt_in, whatsapp_opt_in,
+  gstin, legal_name, billing_address, billing_state, billing_postal_code
+) on table public.pilot_profiles to authenticated;
 grant all on table public.pilot_profiles to service_role;
 
 -- ----------------------------------------------------------------------------
@@ -243,23 +256,18 @@ create policy whatsapp_links_select_own on public.whatsapp_links
   using (user_id = auth.uid());
 
 drop policy if exists whatsapp_links_insert_own on public.whatsapp_links;
-create policy whatsapp_links_insert_own on public.whatsapp_links
-  for insert to authenticated
-  with check (user_id = auth.uid());
-
 drop policy if exists whatsapp_links_update_own on public.whatsapp_links;
-create policy whatsapp_links_update_own on public.whatsapp_links
-  for update to authenticated
-  using (user_id = auth.uid())
-  with check (user_id = auth.uid());
 
+-- OTP rows are created and verified by the API with the service role, so
+-- users cannot set verified_at directly. Users may list and delete (unlink)
+-- only their own links.
 drop policy if exists whatsapp_links_delete_own on public.whatsapp_links;
 create policy whatsapp_links_delete_own on public.whatsapp_links
   for delete to authenticated
   using (user_id = auth.uid());
 
 revoke all on table public.whatsapp_links from public, anon;
-grant select, insert, update, delete on table public.whatsapp_links to authenticated;
+grant select, delete on table public.whatsapp_links to authenticated;
 grant all on table public.whatsapp_links to service_role;
 
 create table if not exists public.short_links (

@@ -36,7 +36,8 @@ Scope: invite-code pilot onboarding, plans and Razorpay test-mode payments, What
 - Member limit is enforced on `POST /api/v1/families/{id}/members`; monthly upload limit is enforced on upload and multi-page upload. Both return 403 `PLAN_LIMIT_REACHED` with a `limit` field.
 - Before enabling paid plans, set `razorpay_plan_id` on the `plans` rows or set the plan ID env vars, create a Razorpay subscription via `POST /api/v1/me/subscription` (test mode only), and point the Razorpay test webhook to `POST /api/v1/webhooks/razorpay` with events `subscription.activated`, `subscription.charged`, `subscription.cancelled`, `subscription.paused`, `subscription.resumed`, `subscription.halted`.
 - Webhook signature is HMAC-SHA256 of the raw body with `RAZORPAY_WEBHOOK_SECRET` in `X-Razorpay-Signature`. A bad or missing signature returns 401 `INVALID_SIGNATURE` and never changes the plan.
-- GST fields (GSTIN, legal name, state, postal code) are stored on `pilot_profiles` via `PATCH /api/v1/me/billing`; no card data is accepted or stored. Extra card fields return 422.
+- GST fields (GSTIN, legal name, billing address, state, postal code) are stored on `pilot_profiles` via `PATCH /api/v1/me/billing`; no card data is accepted or stored. Extra card fields return 422.
+- Paid plan limits apply only while `plan_status` is `active`. A `pending_payment` subscription keeps the free pilot limits. Users cannot write `plan_code` or `plan_status` directly; the API uses the service role for those fields.
 - If a plan status looks wrong, check `pilot_profiles.plan_status` and the Razorpay webhook delivery log. Re-deliver the test webhook; do not edit status by hand without a note.
 
 ## 4. WhatsApp Cloud API (flag off by default)
@@ -51,9 +52,9 @@ Scope: invite-code pilot onboarding, plans and Razorpay test-mode payments, What
 
 - Email delivery uses SMTP; WhatsApp delivery uses template `medicine_reminder` when `WHATSAPP_REMINDERS_ENABLED=true`. Each channel skips users who opted in as disabled at profile level.
 - Per-reminder opt-out: checkbox on the care plan page, or `PATCH /api/v1/families/{family}/members/{member}/reminders/{id}` with `{"opted_out": true}`. Opted-out reminders stay in `reminders` and are skipped by delivery; they are not deleted.
-- Quiet hours default 21:00–08:00 from the profile (`PATCH /api/v1/me/profile`). Delivery during quiet hours is skipped and logged; it is not queued for later.
+- Quiet hours default 21:00–08:00 from the profile (`PATCH /api/v1/me/profile`), checked in `REMINDER_TIMEZONE` (default `Asia/Kolkata`). Delivery during quiet hours is skipped and not queued for later.
 - Manual delivery for operations: `POST /api/v1/admin/reminders/run` (admin only) calls the same delivery service; every attempt writes to `reminder_deliveries`.
-- If emails do not arrive: verify SMTP credentials, `SMTP_FROM`, and check `reminder_deliveries.status` and `error_summary`.
+- If emails do not arrive: verify SMTP credentials and `SMTP_FROM`, and check `reminder_deliveries.status`.
 
 ## 6. Feedback, metrics and privacy
 

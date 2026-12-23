@@ -7,10 +7,8 @@ import { apiBaseUrl } from "../lib/api";
 interface HealthPayload {
   status?: string;
   version?: string;
-  ocr?: { provider?: string } | string;
-  storage?: { configured?: boolean } | string;
-  supabase?: { configured?: boolean } | string;
-  llm?: { enabled?: boolean } | string;
+  supabase_configured?: boolean;
+  jwt_configured?: boolean;
   [key: string]: unknown;
 }
 
@@ -19,7 +17,7 @@ export default function StatusPage() {
   const health = useQuery({
     queryKey: ["public-status"],
     queryFn: async (): Promise<HealthPayload> => {
-      const response = await fetch(`${apiBaseUrl()}/health`, { cache: "no-store" });
+      const response = await fetch(`${apiBaseUrl()}/api/health`, { cache: "no-store" });
       if (!response.ok) {
         throw new Error(`HTTP ${response.status}`);
       }
@@ -30,12 +28,8 @@ export default function StatusPage() {
   });
 
   const ok = health.isSuccess && health.data?.status === "ok";
-  const formatValue = (value: unknown): string => {
-    if (value === null || value === undefined) return "unknown";
-    if (typeof value === "string" || typeof value === "boolean") return String(value);
-    if (typeof value === "object") return JSON.stringify(value);
-    return String(value);
-  };
+  const yesNo = (value: boolean | undefined): string =>
+    value === undefined ? "unknown" : value ? t("status.configured") : t("status.notConfigured");
 
   return (
     <main className="mx-auto min-h-screen w-full max-w-2xl px-4 py-8">
@@ -56,15 +50,19 @@ export default function StatusPage() {
             <dl className="mt-4 space-y-2 text-sm">
               <div className="flex justify-between gap-3">
                 <dt className="text-slate-600">{t("status.version")}</dt>
-                <dd className="font-medium text-slate-900">{formatValue(health.data?.version)}</dd>
+                <dd className="font-medium text-slate-900">{health.data?.version ?? "unknown"}</dd>
               </div>
               <div className="flex justify-between gap-3">
-                <dt className="text-slate-600">{t("status.ocr")}</dt>
-                <dd className="font-medium text-slate-900">{formatValue(health.data?.ocr)}</dd>
+                <dt className="text-slate-600">{t("status.database")}</dt>
+                <dd className="font-medium text-slate-900">
+                  {yesNo(health.data?.supabase_configured)}
+                </dd>
               </div>
               <div className="flex justify-between gap-3">
-                <dt className="text-slate-600">{t("status.storage")}</dt>
-                <dd className="font-medium text-slate-900">{formatValue(health.data?.storage)}</dd>
+                <dt className="text-slate-600">{t("status.signIn")}</dt>
+                <dd className="font-medium text-slate-900">
+                  {yesNo(health.data?.jwt_configured)}
+                </dd>
               </div>
             </dl>
           </div>

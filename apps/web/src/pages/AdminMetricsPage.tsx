@@ -11,13 +11,17 @@ interface ErrorEndpoint {
 }
 
 interface MetricsPayload {
-  extraction_correction_rate: number | null;
-  flag_helpfulness: number | null;
-  needs_confirmation_rate: number | null;
-  feedback_counts: { value?: number; flag?: number; total?: number } | Record<string, number>;
-  document_counts: { total?: number; needs_confirmation?: number } | Record<string, number>;
+  extraction_correction_rate: number;
+  flag_helpfulness: number;
+  needs_confirmation_rate: number;
+  counts: {
+    value_feedback: number;
+    flag_feedback: number;
+    documents: number;
+    errors: number;
+  };
   errors_per_endpoint: ErrorEndpoint[];
-  generated_at?: string;
+  privacy_note: string;
 }
 
 export default function AdminMetricsPage() {
@@ -45,8 +49,7 @@ export default function AdminMetricsPage() {
   if (!data) {
     return <EmptyState title={t("metrics.empty")} />;
   }
-  const percent = (value: number | null | undefined) =>
-    value === null || value === undefined ? "—" : `${Math.round(value * 1000) / 10}%`;
+  const percent = (value: number) => `${Math.round(value * 1000) / 10}%`;
 
   return (
     <div>
