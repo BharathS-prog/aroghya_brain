@@ -46,7 +46,7 @@ create policy plans_select_authenticated on public.plans
   for select to authenticated
   using (is_active = true);
 
-revoke all on table public.plans from public, anon;
+revoke all on table public.plans from public, anon, authenticated;
 grant select on table public.plans to authenticated;
 grant all on table public.plans to service_role;
 
@@ -136,7 +136,7 @@ create policy pilot_profiles_update_own on public.pilot_profiles
 -- Users may edit only their own onboarding, reminder and billing fields.
 -- plan_code, plan_status and razorpay_subscription_id are written by the
 -- server (service role) and are not in these column grants.
-revoke all on table public.pilot_profiles from public, anon;
+revoke all on table public.pilot_profiles from public, anon, authenticated;
 grant select on table public.pilot_profiles to authenticated;
 grant insert (
   user_id, email, onboarding_step, onboarding_complete,
@@ -218,7 +218,7 @@ begin
 end;
 $$;
 
-revoke all on function public.redeem_invite_code(text) from public;
+revoke all on function public.redeem_invite_code(text) from public, anon, authenticated;
 grant execute on function public.redeem_invite_code(text) to authenticated, service_role;
 
 -- ----------------------------------------------------------------------------
@@ -266,7 +266,7 @@ create policy whatsapp_links_delete_own on public.whatsapp_links
   for delete to authenticated
   using (user_id = auth.uid());
 
-revoke all on table public.whatsapp_links from public, anon;
+revoke all on table public.whatsapp_links from public, anon, authenticated;
 grant select, delete on table public.whatsapp_links to authenticated;
 grant all on table public.whatsapp_links to service_role;
 
@@ -307,7 +307,7 @@ create policy feedback_events_insert_authenticated on public.feedback_events
   for insert to authenticated
   with check (true);
 
-revoke all on table public.feedback_events from public, anon;
+revoke all on table public.feedback_events from public, anon, authenticated;
 grant insert on table public.feedback_events to authenticated;
 grant all on table public.feedback_events to service_role;
 
@@ -340,6 +340,6 @@ create policy reminder_deliveries_select_family on public.reminder_deliveries
   for select to authenticated
   using (family_id is not null and public.is_family_member(family_id));
 
-revoke all on table public.reminder_deliveries from public, anon;
+revoke all on table public.reminder_deliveries from public, anon, authenticated;
 grant select on table public.reminder_deliveries to authenticated;
 grant all on table public.reminder_deliveries to service_role;
