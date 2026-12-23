@@ -50,6 +50,7 @@ Required API variables (see `.env.example` for the full list):
 - Phase 8 payments (test mode only): `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`, `RAZORPAY_TEST_MODE=true`, `RAZORPAY_MONTHLY_PLAN_ID`, `RAZORPAY_YEARLY_PLAN_ID` (or set `razorpay_plan_id` on the `plans` rows). Live mode is blocked with 503.
 - Phase 8 WhatsApp (optional, default off): `WHATSAPP_UPLOAD_ENABLED=false`, `WHATSAPP_REMINDERS_ENABLED=false`, `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_APP_SECRET`, `WHATSAPP_WEBHOOK_VERIFY_TOKEN`, `WHATSAPP_API_BASE`
 - Phase 8 reminder email: `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`
+- Phase 8 reminder quiet hours: `REMINDER_TIMEZONE` (IANA name, default `Asia/Kolkata`)
 - See `docs/runbook.md` for pilot setup, invite codes, webhook setup, quiet hours and support steps.
 
 Web build variables (baked at build time by Vite; anon key only, never the service-role key):
@@ -121,7 +122,7 @@ Pin base images, actions, and dev tool versions when updating; `apps/web/package
 - [ ] Pilot plans seeded; invite codes created for the pilot; admin emails/user ids set
 - [ ] Razorpay test-mode plan ids and webhook configured (`/api/v1/webhooks/razorpay`); test webhook accepted and bad signature rejected
 - [ ] WhatsApp flags intentionally off or configured with verified templates and webhook signature secret
-- [ ] SMTP reminder sender configured; quiet hours and per-reminder opt-out checked
+- [ ] SMTP reminder sender configured; `REMINDER_TIMEZONE` set; quiet hours and per-reminder opt-out checked
 - [ ] Support email set; `/support` and `/status` pages reachable; `/admin/metrics` shows 403 for non-admins and no health content
 - [ ] `documents` bucket private; signed URL TTL test returns 300 seconds
 - [ ] `ALLOW_EXTERNAL_LLM=false`; `/api/health` shows `external_llm_allowed: false` and `rate_limit_storage: "redis"` (multi-worker)
