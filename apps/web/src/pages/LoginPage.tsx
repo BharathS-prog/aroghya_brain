@@ -209,9 +209,13 @@ export default function LoginPage() {
           </button>
         </form>
 
-        <p className="mt-4 text-xs text-slate-600">
+        <button
+          type="button"
+          onClick={() => setMode(mode === "signin" ? "signup" : "signin")}
+          className="mt-4 text-left text-xs font-medium text-arogya-800 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-arogya-600 focus-visible:ring-offset-2"
+        >
           {mode === "signin" ? t("login.needAccount") : t("login.haveAccount")}
-        </p>
+        </button>
         <p className="mt-3 text-xs text-slate-500">{t("app.demoNote")}</p>
         <div className="mt-3 flex flex-wrap gap-3 text-xs">
           <Link to="/demo" className="font-medium text-arogya-800 hover:underline">
