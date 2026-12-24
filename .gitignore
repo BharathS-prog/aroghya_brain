@@ -37,3 +37,5 @@ uploads/
 # Static reference, KB and evaluation data shipped with the API
 !apps/api/data/
 !apps/api/data/**
+!apps/web/src/data/
+!apps/web/src/data/**

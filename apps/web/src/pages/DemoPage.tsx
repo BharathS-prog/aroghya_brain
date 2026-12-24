@@ -2,6 +2,7 @@ import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 
 import { DEMO_FAMILY_NAME, DEMO_MEMBERS, getAge } from "../data/demoFamily";
+import type { DemoMember } from "../data/demoFamily";
 
 const SAMPLE_VALUES = [
   { member: "Appa", test: "HbA1c", value: "7.8 %", range: "4.0 – 5.6", flag: "high" },
@@ -25,7 +26,7 @@ export default function DemoPage() {
       <section className="mt-5 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
         <h2 className="text-base font-semibold text-slate-900">{DEMO_FAMILY_NAME}</h2>
         <ul className="mt-3 grid gap-3 sm:grid-cols-2">
-          {DEMO_MEMBERS.map((member) => (
+          {DEMO_MEMBERS.map((member: DemoMember) => (
             <li key={member.id} className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm">
               <p className="font-semibold text-slate-900">
                 {member.nickname} · {member.relation}
