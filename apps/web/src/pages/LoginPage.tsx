@@ -180,7 +180,10 @@ export default function LoginPage() {
                 type="text"
                 autoCapitalize="characters"
                 value={inviteCode}
-                onChange={(event) => setInviteCode(event.target.value.toUpperCase())}
+                onChange={(event) => {
+                  setInviteCode(event.target.value.toUpperCase());
+                  if (error) setError(null);
+                }}
                 className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-base uppercase text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-arogya-600"
               />
               <p className="mt-1 text-xs text-slate-600">{t("login.inviteHint")}</p>
