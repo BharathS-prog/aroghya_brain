@@ -876,9 +876,7 @@ def api_app(test_settings, fake_gateway):
         return account
 
     application.dependency_overrides[get_auth_admin] = lambda: _fake_admin_delete
-    application.dependency_overrides[get_auth_account_creator] = (
-        lambda: _fake_account_creator
-    )
+    application.dependency_overrides[get_auth_account_creator] = lambda: _fake_account_creator
     return application
 
 
