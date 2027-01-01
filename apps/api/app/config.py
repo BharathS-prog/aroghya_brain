@@ -113,9 +113,10 @@ class Settings(BaseSettings):
     whatsapp_api_base: str = "https://graph.facebook.com/v20.0"
     whatsapp_otp_ttl_minutes: int = 10
 
-    # Sign-up OTP: Brevo email (free 300/day) and Twilio Verify (free trial).
-    # Set SMS_OTP_REQUIRED=false to skip the mobile code and use email only.
-    sms_otp_required: bool = True
+    # Sign-up OTP: Brevo email (free 300/day) and optional Twilio Verify SMS.
+    # SMS is off by default. Set SMS_OTP_REQUIRED=true to also send and check
+    # the mobile code with Twilio Verify.
+    sms_otp_required: bool = False
     signup_otp_ttl_minutes: int = 10
     signup_otp_resend_seconds: int = 60
     signup_otp_max_attempts: int = 5

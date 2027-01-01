@@ -673,7 +673,7 @@ class SignupOtpRequestResponse(_ResponseModel):
     expires_at: datetime
     email: str
     phone: str
-    sms_required: bool = True
+    sms_required: bool = False
     resend_after_seconds: int = 60
 
 

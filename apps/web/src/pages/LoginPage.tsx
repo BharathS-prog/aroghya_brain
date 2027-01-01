@@ -27,7 +27,7 @@ export default function LoginPage() {
   const [password, setPassword] = useState("");
   const [signupId, setSignupId] = useState("");
   const [sentTo, setSentTo] = useState<{ email: string; phone: string } | null>(null);
-  const [smsRequired, setSmsRequired] = useState(true);
+  const [smsRequired, setSmsRequired] = useState(false);
   const [resendWait, setResendWait] = useState(0);
   const [emailCode, setEmailCode] = useState("");
   const [phoneCode, setPhoneCode] = useState("");

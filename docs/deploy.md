@@ -50,7 +50,7 @@ Required API variables (see `.env.example` for the full list):
 - Phase 8 payments (test mode only): `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`, `RAZORPAY_TEST_MODE=true`, `RAZORPAY_MONTHLY_PLAN_ID`, `RAZORPAY_YEARLY_PLAN_ID` (or set `razorpay_plan_id` on the `plans` rows). Live mode is blocked with 503.
 - Phase 8 WhatsApp (optional, default off): `WHATSAPP_UPLOAD_ENABLED=false`, `WHATSAPP_REMINDERS_ENABLED=false`, `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_APP_SECRET`, `WHATSAPP_WEBHOOK_VERIFY_TOKEN`, `WHATSAPP_API_BASE`
 - Phase 8 reminder email: `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`
-- Sign-up OTP (permanent): `BREVO_API_KEY`, `BREVO_SENDER_EMAIL` (Brevo free plan, 300 emails/day with no end date), `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_VERIFY_SERVICE_SID` (Twilio Verify; trial for testing, paid account for permanent use); `SMS_OTP_REQUIRED=false` skips the SMS code and the Twilio keys (email code only); optional `BREVO_SENDER_NAME`, `SIGNUP_OTP_TTL_MINUTES`, `SIGNUP_OTP_RESEND_SECONDS`, `SIGNUP_OTP_MAX_ATTEMPTS`. Exact steps to create each key are in `docs/runbook.md` section 2.1.
+- Sign-up OTP (permanent): `BREVO_API_KEY`, `BREVO_SENDER_EMAIL` (Brevo free plan, 300 emails/day with no end date). SMS is optional and off by default (`SMS_OTP_REQUIRED=false`); set `SMS_OTP_REQUIRED=true` and add `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_VERIFY_SERVICE_SID` (Twilio Verify; trial for testing, paid account for permanent use) to also send and check the SMS code. Optional `BREVO_SENDER_NAME`, `SIGNUP_OTP_TTL_MINUTES`, `SIGNUP_OTP_RESEND_SECONDS`, `SIGNUP_OTP_MAX_ATTEMPTS`. Exact steps to create each key are in `docs/runbook.md` section 2.1.
 - Phase 8 reminder quiet hours: `REMINDER_TIMEZONE` (IANA name, default `Asia/Kolkata`)
 - See `docs/runbook.md` for pilot setup, sign-up OTP setup, webhook setup, quiet hours and support steps.
 
@@ -120,7 +120,7 @@ Pin base images, actions, and dev tool versions when updating; `apps/web/package
 ## 7. Post-deploy checklist
 
 - [ ] Separate Supabase project confirmed; migrations 001-010 applied; RLS verified
-- [ ] Pilot plans seeded; Brevo and Twilio Verify keys set and `/api/health` shows `signup_otp_configured: true`; Twilio account upgraded (or trial test numbers verified) for permanent mobile OTP; admin emails/user ids set
+- [ ] Pilot plans seeded; Brevo keys set and `/api/health` shows `signup_otp_configured: true`; if `SMS_OTP_REQUIRED=true`, Twilio Verify keys are set, the account is upgraded (or trial test numbers are verified) for permanent mobile OTP, and `/api/health` shows `sms_otp_required: true`; admin emails/user ids set
 - [ ] Razorpay test-mode plan ids and webhook configured (`/api/v1/webhooks/razorpay`); test webhook accepted and bad signature rejected
 - [ ] WhatsApp flags intentionally off or configured with verified templates and webhook signature secret
 - [ ] SMTP reminder sender configured; `REMINDER_TIMEZONE` set; quiet hours and per-reminder opt-out checked

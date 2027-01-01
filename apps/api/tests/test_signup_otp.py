@@ -55,6 +55,7 @@ def _wire_signup(
 
 
 def test_signup_otp_full_flow(client, api_app, fake_gateway, monkeypatch):
+    api_app.state.settings.sms_otp_required = True
     email, phone = _wire_signup(api_app, monkeypatch)
     started = client.post(
         "/api/v1/signup/otp/request",
@@ -63,6 +64,7 @@ def test_signup_otp_full_flow(client, api_app, fake_gateway, monkeypatch):
     assert started.status_code == 201, started.text
     body = started.json()
     assert body["sent"] is True
+    assert body["sms_required"] is True
     assert body["signup_id"]
     assert body["email"] == "new.user@example.com"
     assert body["phone"] == "+919876543210"
@@ -147,7 +149,7 @@ def test_signup_otp_full_flow(client, api_app, fake_gateway, monkeypatch):
 def test_signup_without_sms_uses_email_code_only(client, api_app, fake_gateway, monkeypatch):
     email, phone = _wire_signup(api_app, monkeypatch)
     phone.configured = False
-    api_app.state.settings.sms_otp_required = False
+    assert api_app.state.settings.sms_otp_required is False
     started = client.post(
         "/api/v1/signup/otp/request",
         json={"email": "user@example.com", "phone": "+919876543210"},
@@ -181,6 +183,8 @@ def test_sms_otp_required_flag_controls_configuration():
         "brevo_sender_email": "no-reply@example.com",
         "supabase_service_role_key": "service-role-key",
     }
+    assert make_settings(**base).sms_otp_required is False
+    assert make_settings(**base).signup_otp_configured is True
     assert make_settings(**base, sms_otp_required=True).signup_otp_configured is False
     assert make_settings(**base, sms_otp_required=False).signup_otp_configured is True
     assert (
@@ -193,6 +197,11 @@ def test_sms_otp_required_flag_controls_configuration():
         ).signup_otp_configured
         is True
     )
+
+
+def test_health_reports_sms_otp_off_by_default(client):
+    body = client.get("/api/health").json()
+    assert body["sms_otp_required"] is False
 
 
 def test_signup_otp_is_not_configured_without_providers(client, api_app):
