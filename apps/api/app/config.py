@@ -113,6 +113,20 @@ class Settings(BaseSettings):
     whatsapp_api_base: str = "https://graph.facebook.com/v20.0"
     whatsapp_otp_ttl_minutes: int = 10
 
+    # Sign-up OTP: Brevo email (free 300/day) and Twilio Verify (free trial)
+    signup_otp_ttl_minutes: int = 10
+    signup_otp_resend_seconds: int = 60
+    signup_otp_max_attempts: int = 5
+    otp_provider_timeout_seconds: float = 15.0
+    brevo_api_key: str = ""
+    brevo_sender_email: str = ""
+    brevo_sender_name: str = "Arogya Brain"
+    brevo_api_base: str = "https://api.brevo.com/v3"
+    twilio_account_sid: str = ""
+    twilio_auth_token: str = ""
+    twilio_verify_service_sid: str = ""
+    twilio_verify_base: str = "https://verify.twilio.com/v2"
+
     # Phase 8: email reminder delivery
     smtp_host: str = ""
     smtp_port: int = 587
@@ -197,6 +211,28 @@ class Settings(BaseSettings):
     @property
     def smtp_configured(self) -> bool:
         return not (_is_placeholder(self.smtp_host) or _is_placeholder(self.smtp_from))
+
+    @property
+    def brevo_configured(self) -> bool:
+        return not (
+            _is_placeholder(self.brevo_api_key) or _is_placeholder(self.brevo_sender_email)
+        )
+
+    @property
+    def twilio_verify_configured(self) -> bool:
+        return not (
+            _is_placeholder(self.twilio_account_sid)
+            or _is_placeholder(self.twilio_auth_token)
+            or _is_placeholder(self.twilio_verify_service_sid)
+        )
+
+    @property
+    def signup_otp_configured(self) -> bool:
+        return (
+            self.brevo_configured
+            and self.twilio_verify_configured
+            and self.supabase_service_configured
+        )
 
 
 def _is_placeholder(value: str) -> bool:

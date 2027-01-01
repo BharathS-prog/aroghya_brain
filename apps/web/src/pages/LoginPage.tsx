@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, Navigate, useNavigate } from "react-router-dom";
 
@@ -6,91 +6,163 @@ import { useAuth } from "../auth/AuthContext";
 import { apiFetch, errorMessage } from "../lib/api";
 import { isSupabaseConfigured } from "../lib/supabase";
 
-const PENDING_INVITE_KEY = "arogya.pendingInvite";
-
-async function redeemInvite(code: string): Promise<void> {
-  await apiFetch("/api/v1/pilot/invite-codes/redeem", {
-    method: "POST",
-    body: { code },
-  });
+interface SignupOtpStart {
+  signup_id: string;
+  sent: boolean;
+  expires_at: string;
+  email: string;
+  phone: string;
+  resend_after_seconds: number;
 }
 
 export default function LoginPage() {
   const { t } = useTranslation();
-  const { status, user, signIn, signUp, signOut } = useAuth();
+  const { status, user, signIn } = useAuth();
   const navigate = useNavigate();
   const [mode, setMode] = useState<"signin" | "signup">("signin");
+  const [signupStep, setSignupStep] = useState<"details" | "otp">("details");
   const [email, setEmail] = useState("");
+  const [phone, setPhone] = useState("");
   const [password, setPassword] = useState("");
-  const [inviteCode, setInviteCode] = useState("");
+  const [signupId, setSignupId] = useState("");
+  const [sentTo, setSentTo] = useState<{ email: string; phone: string } | null>(null);
+  const [resendWait, setResendWait] = useState(0);
+  const [emailCode, setEmailCode] = useState("");
+  const [phoneCode, setPhoneCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [info, setInfo] = useState<string | null>(null);
   const configured = isSupabaseConfigured;
+
+  useEffect(() => {
+    if (resendWait <= 0) {
+      return;
+    }
+    const timer = window.setTimeout(() => setResendWait(resendWait - 1), 1000);
+    return () => window.clearTimeout(timer);
+  }, [resendWait]);
 
   if (status === "ready" && user) {
     return <Navigate to="/" replace />;
   }
 
+  const clearMessages = () => {
+    setError(null);
+  };
+
+  const switchMode = (next: "signin" | "signup") => {
+    setMode(next);
+    setSignupStep("details");
+    setSignupId("");
+    setSentTo(null);
+    setResendWait(0);
+    setEmailCode("");
+    setPhoneCode("");
+    clearMessages();
+  };
+
+  const requestCodes = async (): Promise<SignupOtpStart> => {
+    const result = await apiFetch<SignupOtpStart>("/api/v1/signup/otp/request", {
+      method: "POST",
+      body: { email: email.trim(), phone: phone.trim() },
+    });
+    setSignupId(result.signup_id);
+    setSentTo({
+      email: result.email || email.trim(),
+      phone: result.phone || phone.trim(),
+    });
+    setResendWait(result.resend_after_seconds > 0 ? result.resend_after_seconds : 60);
+    setSignupStep("otp");
+    return result;
+  };
+
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
-    setError(null);
-    setInfo(null);
+    clearMessages();
     if (!configured) {
       setError(t("login.notConfigured"));
       return;
     }
-    if (!email.trim() || !password) {
-      setError(t("login.failed"));
+    if (mode === "signin") {
+      if (!email.trim() || !password) {
+        setError(t("login.failed"));
+        return;
+      }
+      setBusy(true);
+      try {
+        await signIn(email.trim(), password);
+        navigate("/", { replace: true });
+      } catch (caught) {
+        setError(
+          caught instanceof Error && caught.message !== "not-configured"
+            ? errorMessage(caught)
+            : t("login.failed"),
+        );
+      } finally {
+        setBusy(false);
+      }
       return;
     }
-    const code = inviteCode.trim();
-    if (mode === "signup" && !code) {
-      setError(t("login.inviteRequired"));
+    if (signupStep === "details") {
+      if (!email.trim() || !phone.trim()) {
+        setError(t("login.signUpFailed"));
+        return;
+      }
+      if (password.length < 8) {
+        setError(t("login.passwordMin"));
+        return;
+      }
+      setBusy(true);
+      try {
+        await requestCodes();
+      } catch (caught) {
+        setError(errorMessage(caught));
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
+    const emailOtp = emailCode.trim();
+    const phoneOtp = phoneCode.trim();
+    if (!emailOtp || !phoneOtp) {
+      setError(t("login.otpRequired"));
       return;
     }
     setBusy(true);
     try {
-      if (mode === "signin") {
-        await signIn(email.trim(), password);
-        const pending = window.sessionStorage.getItem(PENDING_INVITE_KEY);
-        if (pending) {
-          try {
-            await redeemInvite(pending);
-            window.sessionStorage.removeItem(PENDING_INVITE_KEY);
-          } catch (caught) {
-            await signOut();
-            throw caught;
-          }
-        }
-        navigate("/", { replace: true });
-      } else {
-        const result = await signUp(email.trim(), password);
-        if (result.needsConfirmation) {
-          try {
-            window.sessionStorage.setItem(PENDING_INVITE_KEY, code);
-          } catch {
-            // Invite code is only remembered for this tab.
-          }
-          setInfo(t("login.signUpDoneInvite"));
-          setMode("signin");
-        } else {
-          try {
-            await redeemInvite(code);
-          } catch (caught) {
-            await signOut();
-            throw caught;
-          }
-          window.sessionStorage.removeItem(PENDING_INVITE_KEY);
-          navigate("/", { replace: true });
-        }
-      }
+      await apiFetch("/api/v1/signup/otp/verify", {
+        method: "POST",
+        body: {
+          signup_id: signupId,
+          email_code: emailOtp,
+          phone_code: phoneOtp,
+          password,
+        },
+      });
+      await signIn(email.trim(), password);
+      navigate("/", { replace: true });
     } catch (caught) {
-      setError(
-        caught instanceof Error && caught.message !== "not-configured"
-          ? errorMessage(caught)
-          : t("login.failed"),
-      );
+      setError(errorMessage(caught));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleResend = async () => {
+    clearMessages();
+    if (resendWait > 0) {
+      return;
+    }
+    if (!configured) {
+      setError(t("login.notConfigured"));
+      return;
+    }
+    setBusy(true);
+    try {
+      await requestCodes();
+      setEmailCode("");
+      setPhoneCode("");
+    } catch (caught) {
+      setError(errorMessage(caught));
     } finally {
       setBusy(false);
     }
@@ -108,7 +180,7 @@ export default function LoginPage() {
         <div className="mt-5 flex rounded-lg border border-slate-200 bg-slate-50 p-1">
           <button
             type="button"
-            onClick={() => setMode("signin")}
+            onClick={() => switchMode("signin")}
             aria-pressed={mode === "signin"}
             className={`flex-1 rounded-md px-3 py-1.5 text-sm font-medium focus:outline-none focus-visible:ring-2 focus-visible:ring-arogya-600 ${
               mode === "signin" ? "bg-white text-slate-900 shadow-sm" : "text-slate-600"
@@ -118,7 +190,7 @@ export default function LoginPage() {
           </button>
           <button
             type="button"
-            onClick={() => setMode("signup")}
+            onClick={() => switchMode("signup")}
             aria-pressed={mode === "signup"}
             className={`flex-1 rounded-md px-3 py-1.5 text-sm font-medium focus:outline-none focus-visible:ring-2 focus-visible:ring-arogya-600 ${
               mode === "signup" ? "bg-white text-slate-900 shadow-sm" : "text-slate-600"
@@ -138,65 +210,119 @@ export default function LoginPage() {
         ) : null}
 
         <form onSubmit={(event) => void handleSubmit(event)} className="mt-4 space-y-4" noValidate>
-          <div>
-            <label htmlFor="login-email" className="block text-sm font-medium text-slate-800">
-              {t("login.email")}
-            </label>
-            <input
-              id="login-email"
-              name="email"
-              type="email"
-              autoComplete="email"
-              required
-              value={email}
-              onChange={(event) => setEmail(event.target.value)}
-              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-base text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-arogya-600"
-            />
-          </div>
-          <div>
-            <label htmlFor="login-password" className="block text-sm font-medium text-slate-800">
-              {t("login.password")}
-            </label>
-            <input
-              id="login-password"
-              name="password"
-              type="password"
-              autoComplete={mode === "signin" ? "current-password" : "new-password"}
-              required
-              minLength={6}
-              value={password}
-              onChange={(event) => setPassword(event.target.value)}
-              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-base text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-arogya-600"
-            />
-          </div>
-          {mode === "signup" ? (
-            <div>
-              <label htmlFor="login-invite" className="block text-sm font-medium text-slate-800">
-                {t("login.inviteCode")}
-              </label>
-              <input
-                id="login-invite"
-                name="invite"
-                type="text"
-                autoCapitalize="characters"
-                value={inviteCode}
-                onChange={(event) => {
-                  setInviteCode(event.target.value.toUpperCase());
-                  if (error) setError(null);
-                }}
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-base uppercase text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-arogya-600"
-              />
-              <p className="mt-1 text-xs text-slate-600">{t("login.inviteHint")}</p>
-            </div>
-          ) : null}
+          {mode === "signin" || signupStep === "details" ? (
+            <>
+              <div>
+                <label htmlFor="login-email" className="block text-sm font-medium text-slate-800">
+                  {t("login.email")}
+                </label>
+                <input
+                  id="login-email"
+                  name="email"
+                  type="email"
+                  autoComplete="email"
+                  required
+                  value={email}
+                  onChange={(event) => setEmail(event.target.value)}
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-base text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-arogya-600"
+                />
+              </div>
+              {mode === "signup" ? (
+                <div>
+                  <label htmlFor="login-phone" className="block text-sm font-medium text-slate-800">
+                    {t("login.phone")}
+                  </label>
+                  <input
+                    id="login-phone"
+                    name="phone"
+                    type="tel"
+                    inputMode="tel"
+                    autoComplete="tel"
+                    required
+                    placeholder={t("login.phonePlaceholder")}
+                    value={phone}
+                    onChange={(event) => setPhone(event.target.value)}
+                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-base text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-arogya-600"
+                  />
+                  <p className="mt-1 text-xs text-slate-600">{t("login.phoneHint")}</p>
+                </div>
+              ) : null}
+              <div>
+                <label htmlFor="login-password" className="block text-sm font-medium text-slate-800">
+                  {t("login.password")}
+                </label>
+                <input
+                  id="login-password"
+                  name="password"
+                  type="password"
+                  autoComplete={mode === "signin" ? "current-password" : "new-password"}
+                  required
+                  minLength={mode === "signup" ? 8 : 6}
+                  value={password}
+                  onChange={(event) => setPassword(event.target.value)}
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-base text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-arogya-600"
+                />
+                {mode === "signup" ? (
+                  <p className="mt-1 text-xs text-slate-600">{t("login.passwordMin")}</p>
+                ) : null}
+              </div>
+            </>
+          ) : (
+            <>
+              {sentTo ? (
+                <p
+                  role="status"
+                  className="rounded-lg border border-emerald-200 bg-emerald-50 p-2 text-sm text-emerald-900"
+                >
+                  {t("login.codeSentTo", { email: sentTo.email, phone: sentTo.phone })}
+                </p>
+              ) : null}
+              <div>
+                <label
+                  htmlFor="signup-email-code"
+                  className="block text-sm font-medium text-slate-800"
+                >
+                  {t("login.emailCode")}
+                </label>
+                <input
+                  id="signup-email-code"
+                  name="email_code"
+                  type="text"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  maxLength={6}
+                  required
+                  value={emailCode}
+                  onChange={(event) => setEmailCode(event.target.value.replace(/\D/g, ""))}
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-base tracking-widest text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-arogya-600"
+                />
+              </div>
+              <div>
+                <label
+                  htmlFor="signup-phone-code"
+                  className="block text-sm font-medium text-slate-800"
+                >
+                  {t("login.phoneCode")}
+                </label>
+                <input
+                  id="signup-phone-code"
+                  name="phone_code"
+                  type="text"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  maxLength={6}
+                  required
+                  value={phoneCode}
+                  onChange={(event) => setPhoneCode(event.target.value.replace(/\D/g, ""))}
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-base tracking-widest text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-arogya-600"
+                />
+              </div>
+            </>
+          )}
+
           {error ? (
             <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-2 text-sm text-red-900">
               {error}
-            </p>
-          ) : null}
-          {info ? (
-            <p role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 p-2 text-sm text-emerald-900">
-              {info}
             </p>
           ) : null}
           <button
@@ -204,17 +330,53 @@ export default function LoginPage() {
             disabled={busy || !configured}
             className="w-full rounded-lg bg-arogya-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-arogya-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-arogya-600 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
           >
-            {busy
-              ? t("login.signingIn")
-              : mode === "signin"
-                ? t("login.signIn")
-                : t("login.signUp")}
+            {mode === "signin"
+              ? busy
+                ? t("login.signingIn")
+                : t("login.signIn")
+              : signupStep === "details"
+                ? busy
+                  ? t("login.sendingCode")
+                  : t("login.sendCode")
+                : busy
+                  ? t("login.verifying")
+                  : t("login.verifyCreate")}
           </button>
+          {mode === "signup" && signupStep === "otp" ? (
+            <div className="flex flex-wrap justify-between gap-2 text-xs">
+              <button
+                type="button"
+                onClick={() => void handleResend()}
+                disabled={busy || resendWait > 0}
+                className="font-medium text-arogya-800 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-arogya-600 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {resendWait > 0
+                  ? t("login.resendIn", { seconds: resendWait })
+                  : t("login.resendCode")}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setSignupStep("details");
+                  setSignupId("");
+                  setSentTo(null);
+                  setResendWait(0);
+                  setEmailCode("");
+                  setPhoneCode("");
+                  clearMessages();
+                }}
+                disabled={busy}
+                className="font-medium text-slate-600 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-arogya-600 focus-visible:ring-offset-2 disabled:opacity-60"
+              >
+                {t("login.changeDetails")}
+              </button>
+            </div>
+          ) : null}
         </form>
 
         <button
           type="button"
-          onClick={() => setMode(mode === "signin" ? "signup" : "signin")}
+          onClick={() => switchMode(mode === "signin" ? "signup" : "signin")}
           className="mt-4 text-left text-xs font-medium text-arogya-800 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-arogya-600 focus-visible:ring-offset-2"
         >
           {mode === "signin" ? t("login.needAccount") : t("login.haveAccount")}

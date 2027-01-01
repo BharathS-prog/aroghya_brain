@@ -11,7 +11,6 @@ interface AuthContextValue {
   user: User | null;
   session: Session | null;
   signIn: (email: string, password: string) => Promise<void>;
-  signUp: (email: string, password: string) => Promise<{ needsConfirmation: boolean }>;
   signOut: () => Promise<void>;
 }
 
@@ -100,16 +99,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (error) {
           throw new Error(error.message);
         }
-      },
-      signUp: async (email, password) => {
-        if (!supabase) {
-          throw new Error(isSupabaseConfigured ? "Supabase is unavailable." : "not-configured");
-        }
-        const { data, error } = await supabase.auth.signUp({ email, password });
-        if (error) {
-          throw new Error(error.message);
-        }
-        return { needsConfirmation: !data.session };
       },
       signOut: async () => {
         if (supabase) {

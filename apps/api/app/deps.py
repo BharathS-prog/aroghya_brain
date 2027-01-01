@@ -11,9 +11,10 @@ from fastapi import Depends, Request
 
 from .config import Settings, get_settings
 from .errors import AuthError, ForbiddenError, NotFoundError, SupabaseNotConfiguredError
-from .supabase import SupabaseGateway, build_gateway, delete_auth_user
+from .supabase import SupabaseGateway, build_gateway, create_auth_user, delete_auth_user
 
 AuthAdmin = Callable[[str], Awaitable[None]]
+AuthAccountCreator = Callable[..., Awaitable[dict[str, Any]]]
 
 
 @dataclass(frozen=True)
@@ -174,6 +175,25 @@ async def get_auth_admin(request: Request) -> AuthAdmin:
         await delete_auth_user(settings, user_id)
 
     return _delete_auth_user
+
+
+async def get_auth_account_creator(request: Request) -> AuthAccountCreator:
+    """Return a callable that creates one confirmed Supabase Auth user."""
+    settings: Settings = getattr(request.app.state, "settings", None) or get_settings()
+    if not settings.supabase_service_configured:
+        raise SupabaseNotConfiguredError(
+            "Sign-up needs SUPABASE_SERVICE_ROLE_KEY on the API server."
+        )
+
+    async def _create_account(email: str, password: str, phone: str) -> dict[str, Any]:
+        return await create_auth_user(
+            settings,
+            email=email,
+            password=password,
+            phone=phone,
+        )
+
+    return _create_account
 
 
 async def get_family_role(gateway: SupabaseGateway, family_id: str, user_id: str) -> str | None:

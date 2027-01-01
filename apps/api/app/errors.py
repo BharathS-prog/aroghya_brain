@@ -194,6 +194,18 @@ class PaymentNotConfiguredError(AppError):
     default_message = "Payments are not configured on the server."
 
 
+class OtpNotConfiguredError(AppError):
+    status_code = 503
+    code = "OTP_NOT_CONFIGURED"
+    default_message = "Sign-up verification is not configured on the server."
+
+
+class OtpProviderError(AppError):
+    status_code = 502
+    code = "OTP_PROVIDER_ERROR"
+    default_message = "Could not send the verification code. Try again."
+
+
 class InvalidSignatureError(AppError):
     status_code = 401
     code = "INVALID_SIGNATURE"

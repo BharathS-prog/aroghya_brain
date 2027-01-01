@@ -630,6 +630,76 @@ class WhatsAppLinkOut(_ResponseModel):
     created_at: datetime | None = None
 
 
+# ---------------------------------------------------------------------------
+# Sign-up OTP verification (email + mobile number)
+# ---------------------------------------------------------------------------
+_EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+
+
+def _normalize_signup_phone(value: str) -> str:
+    cleaned = re.sub(r"[\s\-()]", "", value.strip())
+    if cleaned.startswith("00"):
+        cleaned = "+" + cleaned[2:]
+    digits = re.sub(r"\D", "", cleaned)
+    if not cleaned.startswith("+") and len(digits) == 10 and digits[0] in "6789":
+        digits = "91" + digits
+    candidate = "+" + digits
+    if not _PHONE_RE.match(candidate):
+        raise ValueError(
+            "Enter a mobile number with country code, for example +91 98765 43210."
+        )
+    return candidate
+
+
+class SignupOtpRequest(_RequestModel):
+    email: str = Field(min_length=3, max_length=254)
+    phone: str = Field(min_length=8, max_length=24)
+
+    @field_validator("email")
+    @classmethod
+    def _check_email(cls, value: str) -> str:
+        cleaned = value.strip().lower()
+        if not _EMAIL_RE.match(cleaned):
+            raise ValueError("Enter a valid email address.")
+        return cleaned
+
+    @field_validator("phone")
+    @classmethod
+    def _check_phone(cls, value: str) -> str:
+        return _normalize_signup_phone(value)
+
+
+class SignupOtpRequestResponse(_ResponseModel):
+    signup_id: str
+    sent: bool = True
+    expires_at: datetime
+    email: str
+    phone: str
+    resend_after_seconds: int = 60
+
+
+class SignupOtpVerifyRequest(_RequestModel):
+    signup_id: str = Field(min_length=1, max_length=64)
+    email_code: str = Field(min_length=4, max_length=10)
+    phone_code: str = Field(min_length=4, max_length=10)
+    password: str = Field(min_length=8, max_length=72)
+
+    @field_validator("email_code", "phone_code")
+    @classmethod
+    def _clean_code(cls, value: str) -> str:
+        cleaned = re.sub(r"[\s-]+", "", value.strip())
+        if not cleaned.isdigit():
+            raise ValueError("Enter the numeric code.")
+        return cleaned
+
+
+class SignupOtpVerifyResponse(_ResponseModel):
+    created: bool = True
+    email: str
+    phone: str
+    needs_sign_in: bool = True
+
+
 class ReminderOptOutRequest(_RequestModel):
     opted_out: bool
 

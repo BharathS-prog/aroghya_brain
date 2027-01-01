@@ -1,7 +1,7 @@
 # Pilot Operations Runbook (Phase 8)
 
 Version: 2026-12-22
-Scope: invite-code pilot onboarding, plans and Razorpay test-mode payments, WhatsApp Business Cloud API (flagged), email/WhatsApp reminders, feedback and admin metrics, support and safety, status page.
+Scope: OTP sign-up onboarding, plans and Razorpay test-mode payments, WhatsApp Business Cloud API (flagged), email/WhatsApp reminders, feedback and admin metrics, support and safety, status page.
 
 ## 1. Status page and health
 
@@ -12,23 +12,41 @@ Scope: invite-code pilot onboarding, plans and Razorpay test-mode payments, What
 
 ## 2. First pilot setup
 
-1. Apply migrations `001_init.sql` through `009_phase8_pilot.sql` in order. Migration 009 seeds the three plans: `free_pilot` (free, 5 members, 20 uploads per month), `family_monthly` (₹299, 10 members, 200 uploads per month), `family_yearly` (₹2999, same limits).
+1. Apply migrations `001_init.sql` through `010_signup_otp.sql` in order. Migration 009 seeds the three plans: `free_pilot` (free, 5 members, 20 uploads per month), `family_monthly` (₹299, 10 members, 200 uploads per month), `family_yearly` (₹2999, same limits). Migration 010 creates the sign-up OTP table.
 2. Set server environment variables (never commit secrets):
    - `SUPPORT_EMAIL`, `ADMIN_EMAILS` (comma-separated emails allowed to read `/api/v1/admin/metrics` and run reminders) and optional `ADMIN_USER_IDS`.
    - `PUBLIC_BASE_URL` and `WEB_APP_BASE_URL` (used for WhatsApp short links and emergency links).
    - Razorpay test mode only: `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`, `RAZORPAY_TEST_MODE=true`, `RAZORPAY_MONTHLY_PLAN_ID`, `RAZORPAY_YEARLY_PLAN_ID`. Set `RAZORPAY_TEST_MODE=false` blocks all payment creation with 503.
    - WhatsApp (optional, default off): `WHATSAPP_UPLOAD_ENABLED=false`, `WHATSAPP_REMINDERS_ENABLED=false`, `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_APP_SECRET`, `WHATSAPP_WEBHOOK_VERIFY_TOKEN`.
    - SMTP for reminder email: `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`.
+   - Sign-up OTP: `BREVO_API_KEY`, `BREVO_SENDER_EMAIL` (Brevo free plan, 300 emails/day with no end date) and `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_VERIFY_SERVICE_SID` (Twilio Verify trial for testing, paid account for permanent use). Optional: `BREVO_SENDER_NAME`, `SIGNUP_OTP_TTL_MINUTES`, `SIGNUP_OTP_RESEND_SECONDS`, `SIGNUP_OTP_MAX_ATTEMPTS`. See section 2.1 for exact steps and where to save each key.
    - Web build: `VITE_SUPPORT_EMAIL` (defaults to `support@arogyabrain.local`).
-3. Create invite codes in Supabase (service role or SQL editor):
+3. Sign-up flow: the user enters email, mobile number and a password, then receives a 6-digit code by email and a second code by SMS. Both must pass before the API creates the confirmed account. New accounts start on the free pilot plan. Old invite-code redemption stays in the API for existing pilot accounts, but the sign-up page does not ask for a code.
+4. Twilio Verify trial sends SMS only to verified recipient numbers (up to 5 on the trial account) and expires after 30 days. Add a paid Twilio account or an Indian SMS provider before opening sign-up to all users.
 
-   ```sql
-   insert into public.invite_codes (code, max_uses, expires_at, plan_code)
-   values ('PILOT-APPAA', 10, now() + interval '30 days', 'free_pilot');
-   ```
+### 2.1 Sign-up OTP provider setup (email and mobile)
 
-   Codes are case-insensitive. Usage increments atomically in the `redeem_invite_code` RPC. Expired, inactive, used-up or already-enrolled accounts get a 422 with a reason.
-4. Share the web URL and invite code. Sign-up requires the invite code. A user with email confirmation enabled gets the code applied on first sign-in from the same browser tab.
+Keys needed: `BREVO_API_KEY`, `BREVO_SENDER_EMAIL`, `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_VERIFY_SERVICE_SID`. Optional: `BREVO_SENDER_NAME` (default `Arogya Brain`).
+
+Save the keys in Freebuff: open **Settings → Project settings → Secrets**, and add each name and value. For a local API, put the same names in `apps/api/.env`. For Render, add them in the API service under **Environment**, then redeploy. Never paste a key in a chat, a file in git or a commit.
+
+**Brevo email OTP (free plan, no end date, 300 emails/day):**
+
+1. Create a free account at `https://www.brevo.com` and confirm the sign-up email.
+2. Open **Senders, Domains & Dedicated IPs → Senders** and click **Add a Sender**. Use name `Arogya Brain` and an email you control. For testing you can use `vells0659@gmail.com`. Confirm the verification code sent to that sender address. For better delivery, authenticate your own domain under **Domains**.
+3. Open `https://app.brevo.com/settings/keys/api`, click **Generate a new API key**, name it `Arogya Brain API`, and copy it once. This value is `BREVO_API_KEY`.
+4. Set `BREVO_SENDER_EMAIL` to the verified sender address. It must match the verified sender.
+
+**Twilio Verify mobile OTP (trial for testing, paid for permanent use):**
+
+1. Create an account at `https://www.twilio.com/try-twilio` and confirm your email and phone.
+2. In the Twilio Console, open **Account → API keys & tokens** and copy **Account SID** (`AC...`) and **Auth Token**. These are `TWILIO_ACCOUNT_SID` and `TWILIO_AUTH_TOKEN`.
+3. Open `https://console.twilio.com/us1/develop/verify/services`, click **Create new**, name it `Arogya Brain`, keep SMS code length 6, and save. Copy the **Service SID** (`VA...`). This is `TWILIO_VERIFY_SERVICE_SID`.
+4. On a trial account, open **Verify → Try out Verify** and add the test recipient number `+916379639596`. Enter the code sent to that phone. A trial account allows 5 verified numbers, 40 verification checks, and ends after 30 days.
+5. To make mobile verification permanent, upgrade the Twilio account to paid (add a billing card). The same three Twilio values keep working and the 30-day limit and 5-number limit stop. The international route to India needs no DLT registration. Twilio charges about $0.05 per successful verification plus about $0.0832 per SMS to India (about ₹12 per verification at current rates).
+6. A lower-cost Indian route needs DLT registration (about ₹5,900 per year) and an Indian SMS provider such as Fast2SMS (about ₹0.25 per SMS). That needs a new sender in the API and is not part of this code yet.
+
+When all five keys are set, `GET /api/health` shows `signup_otp_configured: true`. The sign-up code step shows the email and mobile number that got the codes. The resend button stays disabled for 60 seconds after each send.
 
 ## 3. Plans and payments (Razorpay test mode)
 

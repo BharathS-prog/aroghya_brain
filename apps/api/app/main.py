@@ -23,7 +23,7 @@ from .rate_limit import (
     set_emergency_rate_limit,
     set_upload_rate_limit,
 )
-from .routers import care, documents, families, me, medicine_safety, members, pilot
+from .routers import care, documents, families, me, medicine_safety, members, pilot, signup
 from .services.embeddings import LocalEmbeddings
 from .services.error_metrics import ErrorMetrics
 from .services.ocr import OCRService
@@ -85,6 +85,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "kb_embedding_model": settings.kb_embedding_model,
             "rag_top_k": settings.rag_top_k,
             "rag_similarity_threshold": settings.rag_similarity_threshold,
+            "signup_otp_configured": settings.signup_otp_configured,
             "timestamp": datetime.now(UTC).isoformat(),
         }
 
@@ -98,6 +99,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(me.router, prefix=settings.api_prefix)
     app.include_router(pilot.router, prefix=settings.api_prefix)
     app.include_router(pilot.public_router, prefix=settings.api_prefix)
+    app.include_router(signup.router, prefix=settings.api_prefix)
 
     logger.info(
         "API started (env=%s, supabase_configured=%s, jwt_configured=%s)",

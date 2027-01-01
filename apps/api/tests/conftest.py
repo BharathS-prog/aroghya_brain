@@ -13,7 +13,13 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.config import Settings
-from app.deps import get_admin_gateway, get_auth_admin, get_public_gateway, get_supabase
+from app.deps import (
+    get_admin_gateway,
+    get_auth_account_creator,
+    get_auth_admin,
+    get_public_gateway,
+    get_supabase,
+)
 from app.errors import DatabaseError, StorageError
 from app.llm.base import LLMProviderError, parse_json_output
 from app.llm.router import LLMRouter
@@ -147,6 +153,7 @@ class FakeSupabaseGateway:
         self.deleted_objects: list[tuple[str, str]] = []
         self.rpc_calls: list[tuple[str, dict[str, Any]]] = []
         self.deleted_auth_users: list[str] = []
+        self.created_auth_users: list[dict[str, Any]] = []
         self.current_user_id: str | None = None
 
     def add(self, table: str, **row: Any) -> dict[str, Any]:
@@ -858,7 +865,20 @@ def api_app(test_settings, fake_gateway):
     async def _fake_admin_delete(user_id: str) -> None:
         fake_gateway.deleted_auth_users.append(user_id)
 
+    async def _fake_account_creator(email: str, password: str, phone: str) -> dict[str, Any]:
+        if any(
+            row.get("email") == email or row.get("phone") == phone
+            for row in fake_gateway.created_auth_users
+        ):
+            raise DatabaseError("account already exists", upstream_status=422)
+        account = {"id": str(uuid.uuid4()), "email": email, "phone": phone}
+        fake_gateway.created_auth_users.append(account)
+        return account
+
     application.dependency_overrides[get_auth_admin] = lambda: _fake_admin_delete
+    application.dependency_overrides[get_auth_account_creator] = (
+        lambda: _fake_account_creator
+    )
     return application
 
 

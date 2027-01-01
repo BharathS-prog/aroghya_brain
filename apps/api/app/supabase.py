@@ -18,6 +18,7 @@ from .errors import (
     ForbiddenError,
     StorageError,
     SupabaseNotConfiguredError,
+    ValidationAppError,
 )
 
 
@@ -78,6 +79,70 @@ async def delete_auth_user(
     raise DatabaseError(
         f"Supabase auth delete returned {response.status_code}: {response.text[:300]}",
         upstream_status=response.status_code,
+    )
+
+
+async def create_auth_user(
+    settings: Settings,
+    *,
+    email: str,
+    password: str,
+    phone: str,
+    transport: httpx.AsyncBaseTransport | None = None,
+) -> dict[str, Any]:
+    """Create one confirmed Supabase Auth user with the service role key."""
+    if not settings.supabase_service_configured:
+        raise SupabaseNotConfiguredError(
+            "Sign-up needs SUPABASE_SERVICE_ROLE_KEY on the API server."
+        )
+    base_url = settings.supabase_url.rstrip("/")
+    headers = {
+        "apikey": settings.supabase_service_role_key,
+        "Authorization": f"Bearer {settings.supabase_service_role_key}",
+        "Content-Type": "application/json",
+    }
+    payload = {
+        "email": email,
+        "password": password,
+        "phone": phone,
+        "email_confirm": True,
+        "phone_confirm": True,
+    }
+    try:
+        async with httpx.AsyncClient(
+            timeout=settings.supabase_timeout_seconds,
+            transport=transport,
+        ) as client:
+            response = await client.post(
+                f"{base_url}/auth/v1/admin/users",
+                headers=headers,
+                json=payload,
+            )
+    except httpx.HTTPError as exc:
+        raise DatabaseError(
+            "Could not create the account. Try again.",
+            details={"reason": "account_create_failed"},
+        ) from exc
+    if response.status_code in {200, 201}:
+        data = response.json()
+        if isinstance(data, dict) and data.get("id"):
+            return data
+        raise DatabaseError(
+            "Could not create the account. Try again.",
+            details={"reason": "account_create_failed"},
+        )
+    lowered = response.text.lower()
+    if response.status_code in {400, 409, 422} and any(
+        marker in lowered for marker in ("already", "exists", "registered")
+    ):
+        raise ValidationAppError(
+            "An account with this email or mobile already exists. Sign in instead.",
+            details={"reason": "account_exists"},
+        )
+    raise DatabaseError(
+        "Could not create the account. Try again.",
+        upstream_status=response.status_code,
+        details={"reason": "account_create_failed"},
     )
 
 
