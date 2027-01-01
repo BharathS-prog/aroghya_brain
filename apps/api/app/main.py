@@ -86,6 +86,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "rag_top_k": settings.rag_top_k,
             "rag_similarity_threshold": settings.rag_similarity_threshold,
             "signup_otp_configured": settings.signup_otp_configured,
+            "sms_otp_required": settings.sms_otp_required,
             "timestamp": datetime.now(UTC).isoformat(),
         }
 

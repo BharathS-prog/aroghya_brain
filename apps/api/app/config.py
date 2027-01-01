@@ -113,7 +113,9 @@ class Settings(BaseSettings):
     whatsapp_api_base: str = "https://graph.facebook.com/v20.0"
     whatsapp_otp_ttl_minutes: int = 10
 
-    # Sign-up OTP: Brevo email (free 300/day) and Twilio Verify (free trial)
+    # Sign-up OTP: Brevo email (free 300/day) and Twilio Verify (free trial).
+    # Set SMS_OTP_REQUIRED=false to skip the mobile code and use email only.
+    sms_otp_required: bool = True
     signup_otp_ttl_minutes: int = 10
     signup_otp_resend_seconds: int = 60
     signup_otp_max_attempts: int = 5
@@ -214,9 +216,7 @@ class Settings(BaseSettings):
 
     @property
     def brevo_configured(self) -> bool:
-        return not (
-            _is_placeholder(self.brevo_api_key) or _is_placeholder(self.brevo_sender_email)
-        )
+        return not (_is_placeholder(self.brevo_api_key) or _is_placeholder(self.brevo_sender_email))
 
     @property
     def twilio_verify_configured(self) -> bool:
@@ -228,11 +228,8 @@ class Settings(BaseSettings):
 
     @property
     def signup_otp_configured(self) -> bool:
-        return (
-            self.brevo_configured
-            and self.twilio_verify_configured
-            and self.supabase_service_configured
-        )
+        sms_ready = not self.sms_otp_required or self.twilio_verify_configured
+        return self.brevo_configured and sms_ready and self.supabase_service_configured
 
 
 def _is_placeholder(value: str) -> bool:

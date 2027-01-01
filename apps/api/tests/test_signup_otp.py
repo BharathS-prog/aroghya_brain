@@ -144,6 +144,57 @@ def test_signup_otp_full_flow(client, api_app, fake_gateway, monkeypatch):
     assert reused.json()["error"]["details"]["reason"] == "signup_consumed"
 
 
+def test_signup_without_sms_uses_email_code_only(client, api_app, fake_gateway, monkeypatch):
+    email, phone = _wire_signup(api_app, monkeypatch)
+    phone.configured = False
+    api_app.state.settings.sms_otp_required = False
+    started = client.post(
+        "/api/v1/signup/otp/request",
+        json={"email": "user@example.com", "phone": "+919876543210"},
+    )
+    assert started.status_code == 201, started.text
+    body = started.json()
+    assert body["sms_required"] is False
+    assert phone.started == []
+    assert email.sent == [("user@example.com", "123456", 10)]
+
+    verified = client.post(
+        "/api/v1/signup/otp/verify",
+        json={
+            "signup_id": body["signup_id"],
+            "email_code": "123456",
+            "password": "StrongPass#2026",
+        },
+    )
+    assert verified.status_code == 201, verified.text
+    assert verified.json()["created"] is True
+    assert phone.checked == []
+    row = fake_gateway.tables["signup_verifications"][0]
+    assert row["consumed_at"]
+    assert row.get("phone_verified_at") is None
+    assert fake_gateway.created_auth_users[0]["phone"] == "+919876543210"
+
+
+def test_sms_otp_required_flag_controls_configuration():
+    base = {
+        "brevo_api_key": "brevo-key",
+        "brevo_sender_email": "no-reply@example.com",
+        "supabase_service_role_key": "service-role-key",
+    }
+    assert make_settings(**base, sms_otp_required=True).signup_otp_configured is False
+    assert make_settings(**base, sms_otp_required=False).signup_otp_configured is True
+    assert (
+        make_settings(
+            **base,
+            sms_otp_required=True,
+            twilio_account_sid="ACtest",
+            twilio_auth_token="token",
+            twilio_verify_service_sid="VAtest",
+        ).signup_otp_configured
+        is True
+    )
+
+
 def test_signup_otp_is_not_configured_without_providers(client, api_app):
     api_app.state.signup_email_sender = FakeSignupEmailSender(configured=False)
     api_app.state.signup_phone_verifier = FakeSignupPhoneVerifier()
@@ -166,9 +217,7 @@ def test_signup_otp_cooldown_and_resend_invalidates_old_row(
     assert too_soon.status_code == 422
     assert too_soon.json()["error"]["details"]["reason"] == "cooldown"
 
-    fake_gateway.tables["signup_verifications"][0]["created_at"] = (
-        "2020-01-01T00:00:00+00:00"
-    )
+    fake_gateway.tables["signup_verifications"][0]["created_at"] = "2020-01-01T00:00:00+00:00"
     again = client.post("/api/v1/signup/otp/request", json=payload)
     assert again.status_code == 201, again.text
     assert again.json()["signup_id"] != first.json()["signup_id"]
@@ -176,18 +225,16 @@ def test_signup_otp_cooldown_and_resend_invalidates_old_row(
     assert fake_gateway.tables["signup_verifications"][1].get("consumed_at") is None
 
 
-def test_signup_otp_expiry_and_password_validation(
-    client, api_app, fake_gateway, monkeypatch
-):
+def test_signup_otp_expiry_and_password_validation(client, api_app, fake_gateway, monkeypatch):
     _wire_signup(api_app, monkeypatch)
     started = client.post(
         "/api/v1/signup/otp/request",
         json={"email": "user@example.com", "phone": "+919876543210"},
     )
     assert started.status_code == 201, started.text
-    fake_gateway.tables["signup_verifications"][0]["email_otp_expires_at"] = (
-        "2020-01-01T00:00:00+00:00"
-    )
+    fake_gateway.tables["signup_verifications"][0][
+        "email_otp_expires_at"
+    ] = "2020-01-01T00:00:00+00:00"
     expired = client.post(
         "/api/v1/signup/otp/verify",
         json={
@@ -205,9 +252,9 @@ def test_signup_otp_expiry_and_password_validation(
         json={"email": "short@example.com", "phone": "+919876543211"},
     )
     assert weak.status_code == 201, weak.text
-    fake_gateway.tables["signup_verifications"][1]["email_otp_expires_at"] = (
-        "2099-01-01T00:00:00+00:00"
-    )
+    fake_gateway.tables["signup_verifications"][1][
+        "email_otp_expires_at"
+    ] = "2099-01-01T00:00:00+00:00"
     short_password = client.post(
         "/api/v1/signup/otp/verify",
         json={

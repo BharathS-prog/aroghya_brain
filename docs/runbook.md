@@ -19,9 +19,9 @@ Scope: OTP sign-up onboarding, plans and Razorpay test-mode payments, WhatsApp B
    - Razorpay test mode only: `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`, `RAZORPAY_TEST_MODE=true`, `RAZORPAY_MONTHLY_PLAN_ID`, `RAZORPAY_YEARLY_PLAN_ID`. Set `RAZORPAY_TEST_MODE=false` blocks all payment creation with 503.
    - WhatsApp (optional, default off): `WHATSAPP_UPLOAD_ENABLED=false`, `WHATSAPP_REMINDERS_ENABLED=false`, `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_APP_SECRET`, `WHATSAPP_WEBHOOK_VERIFY_TOKEN`.
    - SMTP for reminder email: `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`.
-   - Sign-up OTP: `BREVO_API_KEY`, `BREVO_SENDER_EMAIL` (Brevo free plan, 300 emails/day with no end date) and `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_VERIFY_SERVICE_SID` (Twilio Verify trial for testing, paid account for permanent use). Optional: `BREVO_SENDER_NAME`, `SIGNUP_OTP_TTL_MINUTES`, `SIGNUP_OTP_RESEND_SECONDS`, `SIGNUP_OTP_MAX_ATTEMPTS`. See section 2.1 for exact steps and where to save each key.
+   - Sign-up OTP: `BREVO_API_KEY`, `BREVO_SENDER_EMAIL` (Brevo free plan, 300 emails/day with no end date) and `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_VERIFY_SERVICE_SID` (Twilio Verify trial for testing, paid account for permanent use). Set `SMS_OTP_REQUIRED=false` to skip the SMS code and the Twilio keys; sign-up then needs only the email code. Optional: `BREVO_SENDER_NAME`, `SIGNUP_OTP_TTL_MINUTES`, `SIGNUP_OTP_RESEND_SECONDS`, `SIGNUP_OTP_MAX_ATTEMPTS`. See section 2.1 for exact steps and where to save each key.
    - Web build: `VITE_SUPPORT_EMAIL` (defaults to `support@arogyabrain.local`).
-3. Sign-up flow: the user enters email, mobile number and a password, then receives a 6-digit code by email and a second code by SMS. Both must pass before the API creates the confirmed account. New accounts start on the free pilot plan. Old invite-code redemption stays in the API for existing pilot accounts, but the sign-up page does not ask for a code.
+3. Sign-up flow: the user enters email, mobile number and a password, then receives a 6-digit code by email and (by default) a second code by SMS. Both must pass before the API creates the confirmed account. With `SMS_OTP_REQUIRED=false`, only the email code is sent and checked. New accounts start on the free pilot plan. Old invite-code redemption stays in the API for existing pilot accounts, but the sign-up page does not ask for a code.
 4. Twilio Verify trial sends SMS only to verified recipient numbers (up to 5 on the trial account) and expires after 30 days. Add a paid Twilio account or an Indian SMS provider before opening sign-up to all users.
 
 ### 2.1 Sign-up OTP provider setup (email and mobile)
@@ -46,7 +46,7 @@ Save the keys in Freebuff: open **Settings → Project settings → Secrets**, a
 5. To make mobile verification permanent, upgrade the Twilio account to paid (add a billing card). The same three Twilio values keep working and the 30-day limit and 5-number limit stop. The international route to India needs no DLT registration. Twilio charges about $0.05 per successful verification plus about $0.0832 per SMS to India (about ₹12 per verification at current rates).
 6. A lower-cost Indian route needs DLT registration (about ₹5,900 per year) and an Indian SMS provider such as Fast2SMS (about ₹0.25 per SMS). That needs a new sender in the API and is not part of this code yet.
 
-When all five keys are set, `GET /api/health` shows `signup_otp_configured: true`. The sign-up code step shows the email and mobile number that got the codes. The resend button stays disabled for 60 seconds after each send.
+When all five keys are set, `GET /api/health` shows `signup_otp_configured: true` and `sms_otp_required: true`. If `SMS_OTP_REQUIRED=false`, `signup_otp_configured` is true with only the two Brevo keys and the Supabase service role key; the sign-up code step asks for the email code only. With SMS on, the code step shows the email and mobile number that got the codes. The resend button stays disabled for 60 seconds after each send.
 
 ## 3. Plans and payments (Razorpay test mode)
 

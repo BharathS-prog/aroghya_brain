@@ -46,6 +46,7 @@ const en = {
     phone: "Mobile number",
     phonePlaceholder: "+91 98765 43210",
     phoneHint: "We send a 6-digit code by SMS to this number.",
+    phoneHintNoSms: "We use this number for your account. No SMS code is sent.",
     password: "Password",
     signIn: "Sign in",
     signUp: "Create account",
@@ -59,6 +60,8 @@ const en = {
     sendingCode: "Sending code…",
     codeSentTo:
       "We sent a 6-digit email code to {{email}} and a 6-digit SMS code to {{phone}}. Enter both codes below.",
+    codeSentEmailOnly:
+      "We sent a 6-digit email code to {{email}}. Enter the code below.",
     emailCode: "Email code",
     phoneCode: "Mobile code",
     verifyCreate: "Verify and create account",
@@ -67,6 +70,7 @@ const en = {
     resendIn: "Send a new code ({{seconds}}s)",
     changeDetails: "Change email, mobile or password",
     otpRequired: "Enter the email code and the mobile code.",
+    otpEmailRequired: "Enter the email code.",
     signUpFailed: "Could not create the account. Check the codes and try again.",
     signingIn: "Signing in…",
   },

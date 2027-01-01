@@ -88,15 +88,19 @@ async def request_signup_otp(
     admin_gateway: AdminGateway,
 ) -> SignupOtpRequestResponse:
     settings: Settings = request.app.state.settings
+    sms_required = settings.sms_otp_required
     email_sender = _email_sender(request)
     phone_verifier = _phone_verifier(request)
-    if not (
-        getattr(email_sender, "configured", False)
-        and getattr(phone_verifier, "configured", False)
-    ):
+    email_ready = getattr(email_sender, "configured", False)
+    phone_ready = not sms_required or getattr(phone_verifier, "configured", False)
+    if not (email_ready and phone_ready):
         raise OtpNotConfiguredError(
             "Sign-up verification is not configured on the server. "
-            "Set Brevo and Twilio Verify keys on the API server."
+            + (
+                "Set Brevo and Twilio Verify keys on the API server."
+                if sms_required
+                else "Set Brevo keys on the API server."
+            )
         )
 
     now = _now()
@@ -149,12 +153,10 @@ async def request_signup_otp(
         raise DatabaseError("Could not start sign-up verification. Try again.")
     signup_id = str(inserted[0]["id"])
 
-    if not await email_sender.send_code(
-        payload.email, code, settings.signup_otp_ttl_minutes
-    ):
+    if not await email_sender.send_code(payload.email, code, settings.signup_otp_ttl_minutes):
         await admin_gateway.delete("signup_verifications", eq={"id": signup_id})
         raise OtpProviderError("Could not send the email code. Try again.")
-    if not await phone_verifier.start(payload.phone):
+    if sms_required and not await phone_verifier.start(payload.phone):
         await admin_gateway.delete("signup_verifications", eq={"id": signup_id})
         raise OtpProviderError("Could not send the mobile code. Try again.")
 
@@ -164,6 +166,7 @@ async def request_signup_otp(
         expires_at=expires_at,
         email=payload.email,
         phone=payload.phone,
+        sms_required=sms_required,
         resend_after_seconds=cooldown,
     )
 
@@ -227,34 +230,38 @@ async def verify_signup_otp(
             details={"reason": "email_code_invalid"},
         )
 
-    phone_verifier = _phone_verifier(request)
-    if not getattr(phone_verifier, "configured", False):
-        raise OtpNotConfiguredError(
-            "Sign-up verification is not configured on the server. "
-            "Set Brevo and Twilio Verify keys on the API server."
-        )
+    sms_required = settings.sms_otp_required
     phone = str(row.get("phone") or "")
-    if not await phone_verifier.check(phone, payload.phone_code.strip()):
-        await admin_gateway.update(
-            "signup_verifications",
-            {"phone_otp_attempts": phone_attempts + 1},
-            eq={"id": payload.signup_id},
-        )
-        raise ValidationAppError(
-            "The mobile code is not correct.",
-            details={"reason": "phone_code_invalid"},
-        )
+    if sms_required:
+        phone_verifier = _phone_verifier(request)
+        if not getattr(phone_verifier, "configured", False):
+            raise OtpNotConfiguredError(
+                "Sign-up verification is not configured on the server. "
+                "Set Brevo and Twilio Verify keys on the API server."
+            )
+        if not await phone_verifier.check(phone, payload.phone_code.strip()):
+            await admin_gateway.update(
+                "signup_verifications",
+                {"phone_otp_attempts": phone_attempts + 1},
+                eq={"id": payload.signup_id},
+            )
+            raise ValidationAppError(
+                "The mobile code is not correct.",
+                details={"reason": "phone_code_invalid"},
+            )
 
-    # Both codes passed. Consume the attempt before creating the account so a
-    # double click cannot create two users or reuse the same codes.
+    # All required codes passed. Consume the attempt before creating the account
+    # so a double click cannot create two users or reuse the same codes.
     now_iso = now.isoformat()
+    consumed_fields: dict[str, Any] = {
+        "consumed_at": now_iso,
+        "email_otp_hash": None,
+    }
+    if sms_required:
+        consumed_fields["phone_verified_at"] = now_iso
     await admin_gateway.update(
         "signup_verifications",
-        {
-            "consumed_at": now_iso,
-            "phone_verified_at": now_iso,
-            "email_otp_hash": None,
-        },
+        consumed_fields,
         eq={"id": payload.signup_id},
     )
     email = str(row.get("email") or "")

@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Link, Navigate, useNavigate } from "react-router-dom";
 
 import { useAuth } from "../auth/AuthContext";
-import { apiFetch, errorMessage } from "../lib/api";
+import { apiBaseUrl, apiFetch, errorMessage } from "../lib/api";
 import { isSupabaseConfigured } from "../lib/supabase";
 
 interface SignupOtpStart {
@@ -12,6 +12,7 @@ interface SignupOtpStart {
   expires_at: string;
   email: string;
   phone: string;
+  sms_required?: boolean;
   resend_after_seconds: number;
 }
 
@@ -26,6 +27,7 @@ export default function LoginPage() {
   const [password, setPassword] = useState("");
   const [signupId, setSignupId] = useState("");
   const [sentTo, setSentTo] = useState<{ email: string; phone: string } | null>(null);
+  const [smsRequired, setSmsRequired] = useState(true);
   const [resendWait, setResendWait] = useState(0);
   const [emailCode, setEmailCode] = useState("");
   const [phoneCode, setPhoneCode] = useState("");
@@ -40,6 +42,21 @@ export default function LoginPage() {
     const timer = window.setTimeout(() => setResendWait(resendWait - 1), 1000);
     return () => window.clearTimeout(timer);
   }, [resendWait]);
+
+  useEffect(() => {
+    let active = true;
+    fetch(`${apiBaseUrl()}/api/health`, { cache: "no-store" })
+      .then((response) => (response.ok ? response.json() : null))
+      .then((data: { sms_otp_required?: unknown } | null) => {
+        if (active && typeof data?.sms_otp_required === "boolean") {
+          setSmsRequired(data.sms_otp_required);
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, []);
 
   if (status === "ready" && user) {
     return <Navigate to="/" replace />;
@@ -70,6 +87,7 @@ export default function LoginPage() {
       email: result.email || email.trim(),
       phone: result.phone || phone.trim(),
     });
+    setSmsRequired(result.sms_required !== false);
     setResendWait(result.resend_after_seconds > 0 ? result.resend_after_seconds : 60);
     setSignupStep("otp");
     return result;
@@ -123,8 +141,8 @@ export default function LoginPage() {
     }
     const emailOtp = emailCode.trim();
     const phoneOtp = phoneCode.trim();
-    if (!emailOtp || !phoneOtp) {
-      setError(t("login.otpRequired"));
+    if (!emailOtp || (smsRequired && !phoneOtp)) {
+      setError(t(smsRequired ? "login.otpRequired" : "login.otpEmailRequired"));
       return;
     }
     setBusy(true);
@@ -134,7 +152,7 @@ export default function LoginPage() {
         body: {
           signup_id: signupId,
           email_code: emailOtp,
-          phone_code: phoneOtp,
+          phone_code: smsRequired ? phoneOtp : "",
           password,
         },
       });
@@ -244,7 +262,9 @@ export default function LoginPage() {
                     onChange={(event) => setPhone(event.target.value)}
                     className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-base text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-arogya-600"
                   />
-                  <p className="mt-1 text-xs text-slate-600">{t("login.phoneHint")}</p>
+                  <p className="mt-1 text-xs text-slate-600">
+                    {t(smsRequired ? "login.phoneHint" : "login.phoneHintNoSms")}
+                  </p>
                 </div>
               ) : null}
               <div>
@@ -274,7 +294,9 @@ export default function LoginPage() {
                   role="status"
                   className="rounded-lg border border-emerald-200 bg-emerald-50 p-2 text-sm text-emerald-900"
                 >
-                  {t("login.codeSentTo", { email: sentTo.email, phone: sentTo.phone })}
+                  {smsRequired
+                    ? t("login.codeSentTo", { email: sentTo.email, phone: sentTo.phone })
+                    : t("login.codeSentEmailOnly", { email: sentTo.email })}
                 </p>
               ) : null}
               <div>
@@ -297,26 +319,28 @@ export default function LoginPage() {
                   className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-base tracking-widest text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-arogya-600"
                 />
               </div>
-              <div>
-                <label
-                  htmlFor="signup-phone-code"
-                  className="block text-sm font-medium text-slate-800"
-                >
-                  {t("login.phoneCode")}
-                </label>
-                <input
-                  id="signup-phone-code"
-                  name="phone_code"
-                  type="text"
-                  inputMode="numeric"
-                  autoComplete="one-time-code"
-                  maxLength={6}
-                  required
-                  value={phoneCode}
-                  onChange={(event) => setPhoneCode(event.target.value.replace(/\D/g, ""))}
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-base tracking-widest text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-arogya-600"
-                />
-              </div>
+              {smsRequired ? (
+                <div>
+                  <label
+                    htmlFor="signup-phone-code"
+                    className="block text-sm font-medium text-slate-800"
+                  >
+                    {t("login.phoneCode")}
+                  </label>
+                  <input
+                    id="signup-phone-code"
+                    name="phone_code"
+                    type="text"
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    maxLength={6}
+                    required
+                    value={phoneCode}
+                    onChange={(event) => setPhoneCode(event.target.value.replace(/\D/g, ""))}
+                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-base tracking-widest text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-arogya-600"
+                  />
+                </div>
+              ) : null}
             </>
           )}
 
