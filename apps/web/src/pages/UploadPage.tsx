@@ -3,7 +3,8 @@ import { useEffect, useState, type ChangeEvent, type DragEvent, type FormEvent }
 import { useTranslation } from "react-i18next";
 import { Link, useSearchParams } from "react-router-dom";
 
-import { Card, EmptyState, ErrorState, LoadingState, PageHeader, StatusBadge } from "../components/ui";
+import StartProfileCard from "../components/StartProfileCard";
+import { Card, ErrorState, LoadingState, PageHeader, StatusBadge } from "../components/ui";
 import {
   ApiError,
   apiFetch,
@@ -335,7 +336,7 @@ export default function UploadPage() {
       <PageHeader title={t("upload.title")} subtitle={t("upload.extractNeeded")} />
 
       {members.length === 0 ? (
-        <EmptyState title={t("upload.noMember")} />
+        <StartProfileCard familyId={familyId ?? null} />
       ) : (
         <form onSubmit={(event) => void handleSubmit(event)} className="space-y-4">
           <Card>

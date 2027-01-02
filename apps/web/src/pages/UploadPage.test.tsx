@@ -74,6 +74,19 @@ describe("UploadPage", () => {
     expect(uploadMock).not.toHaveBeenCalled();
   });
 
+  it("shows the onboarding card when the family has no members", async () => {
+    mockApiFetch(apiFetchMock, [
+      [(url) => url.endsWith("/families"), () => [makeFamily()]],
+      [(url) => url.includes("/members"), () => []],
+    ]);
+    renderWithProviders(<UploadPage />, { route: "/upload", path: "/upload" });
+
+    expect(
+      await screen.findByRole("button", { name: "+ Add family member" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/seed\.sql/i)).not.toBeInTheDocument();
+  });
+
   it("shows the existing report link when the API returns DUPLICATE_DOCUMENT", async () => {
     const user = userEvent.setup();
     uploadMock.mockRejectedValue(

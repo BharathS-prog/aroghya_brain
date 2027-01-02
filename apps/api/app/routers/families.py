@@ -15,6 +15,7 @@ from ..deps import (
 )
 from ..errors import NotFoundError, StorageError
 from ..schemas import FamilyCreate, FamilyOut, FamilyUpdate
+from ..services.provisioning import provision_default_family
 from ..services.storage import StorageService
 from ..supabase import SupabaseGateway
 
@@ -24,8 +25,7 @@ CurrentUser = Annotated[AuthUser, Depends(get_current_user)]
 Gateway = Annotated[SupabaseGateway, Depends(get_supabase)]
 
 
-@router.get("", response_model=list[FamilyOut])
-async def list_families(user: CurrentUser, gateway: Gateway) -> list[FamilyOut]:
+async def _list_user_families(gateway: SupabaseGateway, user: AuthUser) -> list[FamilyOut]:
     memberships = await gateway.select(
         "family_users",
         columns="family_id,role",
@@ -58,6 +58,18 @@ async def list_families(user: CurrentUser, gateway: Gateway) -> list[FamilyOut]:
         if role is not None:
             result.append(FamilyOut.model_validate({**row, "role": role}))
     return result
+
+
+@router.get("", response_model=list[FamilyOut])
+async def list_families(user: CurrentUser, gateway: Gateway) -> list[FamilyOut]:
+    result = await _list_user_families(gateway, user)
+    if result:
+        return result
+    # First load for a new account: create the default family and self member.
+    created = await provision_default_family(gateway, user.id, user.email)
+    if created is None:
+        return result
+    return await _list_user_families(gateway, user)
 
 
 @router.post("", response_model=FamilyOut, status_code=status.HTTP_201_CREATED)

@@ -10,6 +10,7 @@ import httpx
 import pytest
 
 from app.errors import ValidationAppError
+from app.services.provisioning import display_name_from_email
 from app.services.signup_otp import BrevoEmailSender, TwilioVerifyClient
 from app.supabase import create_auth_user
 from tests.conftest import make_settings
@@ -132,6 +133,25 @@ def test_signup_otp_full_flow(client, api_app, fake_gateway, monkeypatch):
     assert fake_gateway.tables["signup_verifications"][0]["consumed_at"]
     assert fake_gateway.tables["signup_verifications"][0]["email_otp_hash"] is None
 
+    # A new account gets a default family and a self member right away.
+    user_id = fake_gateway.created_auth_users[0]["id"]
+    new_families = [
+        row for row in fake_gateway.tables["families"] if row.get("created_by") == user_id
+    ]
+    assert len(new_families) == 1
+    assert new_families[0]["name"] == "My Health"
+    memberships = [row for row in fake_gateway.tables["family_users"] if row["user_id"] == user_id]
+    assert len(memberships) == 1
+    assert memberships[0]["family_id"] == new_families[0]["id"]
+    assert memberships[0]["role"] == "owner"
+    members = [
+        row for row in fake_gateway.tables["family_members"] if row.get("user_id") == user_id
+    ]
+    assert len(members) == 1
+    assert members[0]["family_id"] == new_families[0]["id"]
+    assert members[0]["display_name"] == "new.user"
+    assert members[0]["relation"] == "self"
+
     # The same sign-up attempt cannot be used again.
     reused = client.post(
         "/api/v1/signup/otp/verify",
@@ -175,6 +195,15 @@ def test_signup_without_sms_uses_email_code_only(client, api_app, fake_gateway, 
     assert row["consumed_at"]
     assert row.get("phone_verified_at") is None
     assert fake_gateway.created_auth_users[0]["phone"] == "+919876543210"
+    user_id = fake_gateway.created_auth_users[0]["id"]
+    assert any(
+        item.get("created_by") == user_id and item.get("name") == "My Health"
+        for item in fake_gateway.tables["families"]
+    )
+    assert any(
+        item.get("user_id") == user_id and item.get("display_name") == "user"
+        for item in fake_gateway.tables["family_members"]
+    )
 
 
 def test_sms_otp_required_flag_controls_configuration():
@@ -197,6 +226,12 @@ def test_sms_otp_required_flag_controls_configuration():
         ).signup_otp_configured
         is True
     )
+
+
+def test_display_name_from_email_falls_back_to_me():
+    assert display_name_from_email("priya.sharma@example.com") == "priya.sharma"
+    assert display_name_from_email("@example.com") == "Me"
+    assert display_name_from_email(None) == "Me"
 
 
 def test_health_reports_sms_otp_off_by_default(client):

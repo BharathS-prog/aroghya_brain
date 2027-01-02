@@ -9,6 +9,7 @@ Supabase Auth user. The client then signs in with the chosen password.
 from __future__ import annotations
 
 import hmac
+import logging
 from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any
 
@@ -24,11 +25,13 @@ from ..schemas import (
     SignupOtpVerifyRequest,
     SignupOtpVerifyResponse,
 )
+from ..services.provisioning import provision_default_family
 from ..services.signup_otp import BrevoEmailSender, TwilioVerifyClient
 from ..services.whatsapp import generate_otp, hash_otp
 from ..supabase import SupabaseGateway
 
 router = APIRouter(prefix="/signup", tags=["signup"])
+logger = logging.getLogger(__name__)
 
 AdminGateway = Annotated[SupabaseGateway, Depends(get_admin_gateway)]
 AccountCreator = Annotated[AuthAccountCreator, Depends(get_auth_account_creator)]
@@ -265,7 +268,13 @@ async def verify_signup_otp(
         eq={"id": payload.signup_id},
     )
     email = str(row.get("email") or "")
-    await account_creator(email=email, password=payload.password, phone=phone)
+    created = await account_creator(email=email, password=payload.password, phone=phone)
+    user_id = str((created or {}).get("id") or "")
+    if user_id:
+        try:
+            await provision_default_family(admin_gateway, user_id, email)
+        except Exception:  # noqa: BLE001 - the first /families load retries this
+            logger.exception("Default family provisioning failed for %s", user_id)
     return SignupOtpVerifyResponse(
         created=True,
         email=email,

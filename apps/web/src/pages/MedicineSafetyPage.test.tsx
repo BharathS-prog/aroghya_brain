@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { apiFetch } from "../lib/api";
 import type { MedicineSafetyResponse } from "../lib/types";
-import { FAMILY_ID, makeFamily, mockApiFetch, renderWithProviders } from "../test/testUtils";
+import { FAMILY_ID, makeFamily, makeMember, mockApiFetch, renderWithProviders } from "../test/testUtils";
 import MedicineSafetyPage from "./MedicineSafetyPage";
 
 vi.mock("../lib/api", async (importOriginal) => {
@@ -115,6 +115,7 @@ beforeEach(() => {
   apiFetchMock.mockReset();
   mockApiFetch(apiFetchMock, [
     [(url) => url.endsWith("/families"), () => [makeFamily()]],
+    [(url) => url.includes("/members"), () => [makeMember()]],
     [(url) => url.endsWith("/medicine-safety"), () => safetyResponse()],
   ]);
 });
@@ -133,6 +134,22 @@ describe("MedicineSafetyPage", () => {
     expect(screen.getByText("General information")).toBeInTheDocument();
     expect(screen.getAllByText("Sources (1)")[0].tagName).toBe("SUMMARY");
     expect(screen.getByText("Ibuprofen")).toBeInTheDocument();
+  });
+
+  it("shows the create-profile card when no family is linked", async () => {
+    apiFetchMock.mockReset();
+    mockApiFetch(apiFetchMock, [
+      [(url) => url.endsWith("/families"), () => []],
+    ]);
+    renderWithProviders(<MedicineSafetyPage />, {
+      route: "/medicine-safety",
+      path: "/medicine-safety",
+    });
+
+    expect(
+      await screen.findByRole("button", { name: "Create my profile" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/seed\.sql/i)).not.toBeInTheDocument();
   });
 
   it("labels every cost-saving price string as approximate", async () => {

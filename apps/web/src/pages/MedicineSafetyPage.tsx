@@ -1,5 +1,6 @@
 import { useTranslation } from "react-i18next";
 
+import StartProfileCard from "../components/StartProfileCard";
 import {
   Card,
   CitationDetails,
@@ -11,7 +12,7 @@ import {
   SeverityBadge,
 } from "../components/ui";
 import { formatPrice } from "../lib/format";
-import { useMedicineSafety } from "../lib/hooks";
+import { useMedicineSafety, useMembers } from "../lib/hooks";
 import { useFamilySelection } from "../lib/useFamily";
 
 export default function MedicineSafetyPage() {
@@ -24,9 +25,11 @@ export default function MedicineSafetyPage() {
     isLoading: familyLoading,
     error: familyError,
   } = useFamilySelection();
+  const membersQuery = useMembers(familyId ?? undefined);
+  const members = membersQuery.data ?? [];
   const safetyQuery = useMedicineSafety(familyId ?? undefined);
 
-  if (familyLoading) {
+  if (familyLoading || (familyId && membersQuery.isLoading)) {
     return <LoadingState />;
   }
   if (familyError) {
@@ -36,7 +39,18 @@ export default function MedicineSafetyPage() {
     return (
       <div>
         <PageHeader title={t("safety.title")} />
-        <EmptyState title={t("home.noFamily")} hint={t("home.noFamilyHint")} />
+        <StartProfileCard familyId={null} />
+      </div>
+    );
+  }
+  if (membersQuery.error) {
+    return <ErrorState error={membersQuery.error} onRetry={() => void membersQuery.refetch()} />;
+  }
+  if (members.length === 0) {
+    return (
+      <div>
+        <PageHeader title={t("safety.title")} />
+        <StartProfileCard familyId={familyId} />
       </div>
     );
   }

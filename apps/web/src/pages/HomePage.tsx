@@ -4,12 +4,12 @@ import { Link } from "react-router-dom";
 
 import {
   Card,
-  EmptyState,
   ErrorState,
   FlagBadge,
   LoadingState,
   PageHeader,
 } from "../components/ui";
+import StartProfileCard from "../components/StartProfileCard";
 import { apiFetch } from "../lib/api";
 import { calcAge, formatValue } from "../lib/format";
 import { queryKeys, useMembers } from "../lib/hooks";
@@ -44,7 +44,7 @@ export default function HomePage() {
     return (
       <div>
         <PageHeader title={t("home.title")} />
-        <EmptyState title={t("home.noFamily")} hint={t("home.noFamilyHint")} />
+        <StartProfileCard familyId={null} />
       </div>
     );
   }
@@ -106,7 +106,7 @@ export default function HomePage() {
       ) : null}
 
       {!membersQuery.isLoading && !membersQuery.error && members.length === 0 ? (
-        <EmptyState title={t("home.noMembers")} />
+        <StartProfileCard familyId={familyId} />
       ) : null}
 
       <div className="grid gap-4 sm:grid-cols-2">

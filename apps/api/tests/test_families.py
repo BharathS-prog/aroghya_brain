@@ -19,6 +19,14 @@ from tests.conftest import (
 # ---------------------------------------------------------------------------
 # Families
 # ---------------------------------------------------------------------------
+def test_existing_family_user_gets_no_extra_default_family(client, fake_gateway):
+    before = len(fake_gateway.tables["families"])
+    response = client.get("/api/v1/families", headers=auth_header(OWNER_ID))
+    assert response.status_code == 200
+    assert len(response.json()) == 1
+    assert len(fake_gateway.tables["families"]) == before
+
+
 def test_list_families_returns_only_own_families(client):
     owner = client.get("/api/v1/families", headers=auth_header(OWNER_ID))
     assert owner.status_code == 200
@@ -31,9 +39,45 @@ def test_list_families_returns_only_own_families(client):
     assert viewer.status_code == 200
     assert viewer.json()[0]["role"] == "viewer"
 
-    outsider = client.get("/api/v1/families", headers=auth_header(OUTSIDER_ID))
+    # A new account with no family gets a default family and self member.
+    outsider = client.get(
+        "/api/v1/families",
+        headers=auth_header(OUTSIDER_ID, email="priya.sharma@example.com"),
+    )
     assert outsider.status_code == 200
-    assert outsider.json() == []
+    body = outsider.json()
+    assert len(body) == 1
+    assert body[0]["name"] == "My Health"
+    assert body[0]["role"] == "owner"
+    assert body[0]["created_by"] == OUTSIDER_ID
+
+
+def test_first_families_load_provisions_default_family_and_member(client, fake_gateway):
+    headers = auth_header(OUTSIDER_ID, email="priya.sharma@example.com")
+    first = client.get("/api/v1/families", headers=headers)
+    assert first.status_code == 200, first.text
+    family = first.json()[0]
+
+    memberships = [
+        row for row in fake_gateway.tables["family_users"] if row["user_id"] == OUTSIDER_ID
+    ]
+    assert len(memberships) == 1
+    assert memberships[0]["family_id"] == family["id"]
+    assert memberships[0]["role"] == "owner"
+
+    members = [
+        row for row in fake_gateway.tables["family_members"] if row["family_id"] == family["id"]
+    ]
+    assert len(members) == 1
+    assert members[0]["user_id"] == OUTSIDER_ID
+    assert members[0]["display_name"] == "priya.sharma"
+    assert members[0]["relation"] == "self"
+
+    # The second load does not create another family.
+    second = client.get("/api/v1/families", headers=headers)
+    assert second.status_code == 200
+    assert [item["id"] for item in second.json()] == [family["id"]]
+    assert len(fake_gateway.tables["families"]) == 3
 
 
 def test_create_family_adds_owner_membership(client, fake_gateway):
