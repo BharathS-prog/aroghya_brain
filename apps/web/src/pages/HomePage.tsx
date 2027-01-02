@@ -1,8 +1,11 @@
 import { useQueries } from "@tanstack/react-query";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 
+import MemberEditModal from "../components/MemberEditModal";
 import {
+  Button,
   Card,
   ErrorState,
   FlagBadge,
@@ -13,7 +16,7 @@ import StartProfileCard from "../components/StartProfileCard";
 import { apiFetch } from "../lib/api";
 import { calcAge, formatValue } from "../lib/format";
 import { queryKeys, useMembers } from "../lib/hooks";
-import type { TrendsResponse } from "../lib/types";
+import type { MemberOut, TrendsResponse } from "../lib/types";
 import { useFamilySelection } from "../lib/useFamily";
 
 export default function HomePage() {
@@ -21,6 +24,7 @@ export default function HomePage() {
   const { families, familyId, family, selectFamily, isLoading, error } = useFamilySelection();
   const membersQuery = useMembers(familyId ?? undefined);
   const members = membersQuery.data ?? [];
+  const [editingMember, setEditingMember] = useState<MemberOut | null>(null);
 
   const trendQueries = useQueries({
     queries: members.map((member) => ({
@@ -135,6 +139,21 @@ export default function HomePage() {
                 </span>
               </div>
 
+              {member.blood_group || member.allergies.length > 0 ? (
+                <p className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs text-slate-600">
+                  {member.blood_group ? (
+                    <span>
+                      {t("member.bloodGroupLabel")}: {member.blood_group}
+                    </span>
+                  ) : null}
+                  {member.allergies.length > 0 ? (
+                    <span>
+                      {t("member.allergiesLabel")}: {member.allergies.join(", ")}
+                    </span>
+                  ) : null}
+                </p>
+              ) : null}
+
               <div className="mt-3">
                 <p className="text-xs font-medium uppercase tracking-wide text-slate-500">
                   {t("home.conditions")}
@@ -193,6 +212,9 @@ export default function HomePage() {
                 >
                   {t("home.trends")}
                 </Link>
+                <Button variant="secondary" onClick={() => setEditingMember(member)}>
+                  {t("member.editProfile")}
+                </Button>
               </div>
             </article>
           );
@@ -205,6 +227,14 @@ export default function HomePage() {
           <p className="mt-1 text-xs text-slate-600">{t("common.guidance")}</p>
           <p className="mt-1 text-xs text-slate-600">{t("common.emergencyNumbers")}</p>
         </Card>
+      ) : null}
+
+      {editingMember && familyId ? (
+        <MemberEditModal
+          familyId={familyId}
+          member={editingMember}
+          onClose={() => setEditingMember(null)}
+        />
       ) : null}
     </div>
   );

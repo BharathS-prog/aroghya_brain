@@ -182,6 +182,10 @@ export interface Finding {
   member_name: string | null;
   medicine_ids: string[];
   medicine_names: string[];
+  question?: string | null;
+  title_ta?: string | null;
+  description_ta?: string | null;
+  question_ta?: string | null;
 }
 
 export interface MatrixMedicine {
@@ -220,6 +224,21 @@ export interface CostSaving {
   estimated_saving_approx_inr: number | null;
   pack: string | null;
   price_label: string;
+}
+
+export interface MemberSafetyResponse {
+  family_id: string;
+  member_id: string;
+  member_name: string;
+  overall_level: "safe" | "caution" | "high_risk";
+  findings: Finding[];
+  active_medicine_count: number;
+  total_medicine_count: number;
+  degraded_agents: string[];
+  errors: string[];
+  unreviewed_items?: string[];
+  review_notice?: string | null;
+  disclaimer: string;
 }
 
 export interface MedicineSafetyResponse {

@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -102,6 +102,53 @@ describe("HomePage onboarding", () => {
       }),
     );
     await waitFor(() => expect(screen.queryByRole("button", { name: "+ Add family member" })).not.toBeInTheDocument());
+  });
+
+  it("edits a member profile from the home card and shows updated details", async () => {
+    let member = makeMember({ blood_group: null, allergies: [] });
+    apiFetchMock.mockImplementation(
+      async (url: string, options?: { method?: string; body?: unknown }) => {
+        const path = pathOf(url);
+        const method = options?.method ?? "GET";
+        if (path === "/api/v1/families" && method === "GET") {
+          return [makeFamily()];
+        }
+        if (path === `/api/v1/families/${FAMILY_ID}/members` && method === "GET") {
+          return [member];
+        }
+        if (path === `/api/v1/families/${FAMILY_ID}/members/${member.id}` && method === "PATCH") {
+          member = { ...member, ...(options?.body as Partial<MemberOut>) };
+          return member;
+        }
+        if (path.includes("/trends")) {
+          return {
+            family_id: FAMILY_ID,
+            member_id: member.id,
+            member_name: member.display_name,
+            age: null,
+            gender: null,
+            trends: [],
+            not_enough_history: true,
+            guidance_line: "",
+            disclaimer: "",
+            degraded_agents: [],
+            errors: [],
+          };
+        }
+        throw new Error(`No mock handler for ${method} ${path}`);
+      },
+    );
+
+    const user = userEvent.setup();
+    renderWithProviders(<HomePage />, { route: "/", path: "/" });
+
+    await user.click(await screen.findByRole("button", { name: "Edit profile" }));
+    const dialog = await screen.findByRole("dialog");
+    await user.selectOptions(within(dialog).getByLabelText("Blood group"), "AB+");
+    await user.click(within(dialog).getByRole("button", { name: "Save changes" }));
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(await screen.findByText(/AB\+/)).toBeInTheDocument();
   });
 
   it("does not show the old seed.sql developer hint", async () => {

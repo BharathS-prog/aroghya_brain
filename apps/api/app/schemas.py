@@ -38,6 +38,24 @@ class _ResponseModel(BaseModel):
     model_config = ConfigDict(extra="ignore", from_attributes=True)
 
 
+def _clean_tag_list(values: list[str]) -> list[str]:
+    cleaned: list[str] = []
+    seen: set[str] = set()
+    for item in values:
+        tag = " ".join(str(item).strip().split())
+        if not tag:
+            continue
+        if len(tag) > 80:
+            raise ValueError("Each tag must be 80 characters or fewer.")
+        key = tag.lower()
+        if key not in seen:
+            seen.add(key)
+            cleaned.append(tag)
+    if len(cleaned) > 30:
+        raise ValueError("Use 30 tags or fewer.")
+    return cleaned
+
+
 # ---------------------------------------------------------------------------
 # Families
 # ---------------------------------------------------------------------------
@@ -131,6 +149,26 @@ class MemberCreate(_RequestModel):
         cleaned = value.strip()
         return cleaned or None
 
+    @field_validator("emergency_contact_phone")
+    @classmethod
+    def _check_phone(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        cleaned = value.strip()
+        if not cleaned:
+            return None
+        if not re.fullmatch(r"[0-9+\-\s()]+", cleaned):
+            raise ValueError("Enter a valid phone number.")
+        digits = re.sub(r"\D", "", cleaned)
+        if not 7 <= len(digits) <= 15:
+            raise ValueError("Enter a valid phone number.")
+        return cleaned
+
+    @field_validator("conditions", "allergies", "family_history")
+    @classmethod
+    def _clean_tags(cls, value: list[str]) -> list[str]:
+        return _clean_tag_list(value)
+
 
 class MemberUpdate(_RequestModel):
     display_name: str | None = Field(default=None, min_length=1, max_length=120)
@@ -165,6 +203,55 @@ class MemberUpdate(_RequestModel):
             return None
         cleaned = value.strip()
         return cleaned or None
+
+    @field_validator("emergency_contact_phone")
+    @classmethod
+    def _check_phone(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        cleaned = value.strip()
+        if not cleaned:
+            return None
+        if not re.fullmatch(r"[0-9+\-\s()]+", cleaned):
+            raise ValueError("Enter a valid phone number.")
+        digits = re.sub(r"\D", "", cleaned)
+        if not 7 <= len(digits) <= 15:
+            raise ValueError("Enter a valid phone number.")
+        return cleaned
+
+    @field_validator("conditions", "allergies", "family_history")
+    @classmethod
+    def _clean_tags(cls, value: list[str] | None) -> list[str] | None:
+        if value is None:
+            return None
+        return _clean_tag_list(value)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _accept_aliases(cls, data: object) -> object:
+        if not isinstance(data, dict):
+            return data
+        values = dict(data)
+        if "chronic_conditions" in values:
+            alias = values.pop("chronic_conditions")
+            if "conditions" not in values:
+                values["conditions"] = alias
+        contact = values.pop("emergency_contact", None)
+        if isinstance(contact, dict):
+            if "name" in contact and "emergency_contact_name" not in values:
+                values["emergency_contact_name"] = contact.get("name")
+            if "phone" in contact and "emergency_contact_phone" not in values:
+                values["emergency_contact_phone"] = contact.get("phone")
+        if "age" in values:
+            age = values.pop("age")
+            if "date_of_birth" not in values:
+                if age is None:
+                    values["date_of_birth"] = None
+                else:
+                    if isinstance(age, bool) or not isinstance(age, int) or not 0 <= age <= 130:
+                        raise ValueError("age must be a whole number between 0 and 130.")
+                    values["date_of_birth"] = date(date.today().year - age, 1, 1).isoformat()
+        return values
 
     @model_validator(mode="after")
     def _check_update(self) -> MemberUpdate:
@@ -298,6 +385,76 @@ class MedicationOut(_ResponseModel):
     confirmed_by_user: bool = False
     created_at: datetime | None = None
     updated_at: datetime | None = None
+
+
+class MedicationCreate(_RequestModel):
+    name: str = Field(min_length=1, max_length=160)
+    dosage: str | None = Field(default=None, max_length=120)
+    frequency: str | None = Field(default=None, max_length=200)
+    route: str = Field(default="oral", max_length=40)
+    purpose: str | None = Field(default=None, max_length=200)
+    prescriber: str | None = Field(default=None, max_length=160)
+    start_date: date | None = None
+    end_date: date | None = None
+    is_active: bool = True
+
+    @field_validator("name")
+    @classmethod
+    def _strip_name(cls, value: str) -> str:
+        cleaned = " ".join(value.strip().split())
+        if not cleaned:
+            raise ValueError("Medicine name cannot be empty.")
+        return cleaned
+
+    @field_validator("dosage", "frequency", "route", "purpose", "prescriber")
+    @classmethod
+    def _strip_optional(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        cleaned = value.strip()
+        return cleaned or None
+
+
+class MedicationUpdate(_RequestModel):
+    name: str | None = Field(default=None, min_length=1, max_length=160)
+    dosage: str | None = Field(default=None, max_length=120)
+    frequency: str | None = Field(default=None, max_length=200)
+    route: str | None = Field(default=None, max_length=40)
+    purpose: str | None = Field(default=None, max_length=200)
+    prescriber: str | None = Field(default=None, max_length=160)
+    start_date: date | None = None
+    end_date: date | None = None
+    is_active: bool | None = None
+
+    @field_validator("name")
+    @classmethod
+    def _strip_name(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        cleaned = " ".join(value.strip().split())
+        if not cleaned:
+            raise ValueError("Medicine name cannot be empty.")
+        return cleaned
+
+    @field_validator("dosage", "frequency", "route", "purpose", "prescriber")
+    @classmethod
+    def _strip_optional(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        cleaned = value.strip()
+        return cleaned or None
+
+    @model_validator(mode="after")
+    def _check_update(self) -> MedicationUpdate:
+        if not self.model_fields_set:
+            raise ValueError("Provide at least one field to update.")
+        if "name" in self.model_fields_set and self.name is None:
+            raise ValueError("name cannot be null.")
+        if "is_active" in self.model_fields_set and self.is_active is None:
+            raise ValueError("is_active cannot be null.")
+        if "route" in self.model_fields_set and self.route is None:
+            raise ValueError("route cannot be null.")
+        return self
 
 
 class DocumentExtractionOut(_ResponseModel):

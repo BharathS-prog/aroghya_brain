@@ -1,7 +1,10 @@
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useParams } from "react-router-dom";
 
+import MemberEditModal from "../components/MemberEditModal";
 import {
+  Button,
   Card,
   EmptyState,
   ErrorState,
@@ -20,6 +23,7 @@ export default function MemberPage() {
   const { familyId, isLoading: familyLoading, error: familyError } = useFamilySelection();
   const memberQuery = useMember(familyId ?? undefined, memberId);
   const documentsQuery = useMemberDocuments(familyId ?? undefined, memberId);
+  const [editing, setEditing] = useState(false);
 
   if (familyLoading || memberQuery.isLoading) {
     return <LoadingState />;
@@ -49,6 +53,9 @@ export default function MemberPage() {
           .join(" · ")}
         actions={
           <>
+            <Button variant="secondary" onClick={() => setEditing(true)}>
+              {t("member.editProfile")}
+            </Button>
             <Link
               to={`/members/${member.id}/trends`}
               className="rounded-lg bg-arogya-700 px-3 py-2 text-sm font-medium text-white hover:bg-arogya-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-arogya-600"
@@ -89,10 +96,18 @@ export default function MemberPage() {
               </dd>
             </div>
             <div>
-              <dt className="text-slate-500">{t("home.conditions")}</dt>
+              <dt className="text-slate-500">{t("member.conditionsLabel")}</dt>
               <dd className="font-medium text-slate-900">
                 {member.conditions.length > 0
                   ? member.conditions.map(humanize).join(", ")
+                  : t("app.none")}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-slate-500">{t("member.allergiesLabel")}</dt>
+              <dd className="font-medium text-slate-900">
+                {member.allergies.length > 0
+                  ? member.allergies.map(humanize).join(", ")
                   : t("app.none")}
               </dd>
             </div>
@@ -106,7 +121,18 @@ export default function MemberPage() {
                   : t("app.notRecorded")}
               </dd>
             </div>
+            {member.date_of_birth ? (
+              <div>
+                <dt className="text-slate-500">{t("member.dateOfBirth")}</dt>
+                <dd className="font-medium text-slate-900">
+                  {formatDate(member.date_of_birth, language)}
+                </dd>
+              </div>
+            ) : null}
           </dl>
+          <p className="mt-3 rounded-lg border border-sky-200 bg-sky-50 p-2 text-xs text-sky-900">
+            {t("member.syncNote")}
+          </p>
         </Card>
 
         <Card>
@@ -171,6 +197,14 @@ export default function MemberPage() {
           ← {t("nav.home")}
         </Link>
       </p>
+
+      {editing && familyId ? (
+        <MemberEditModal
+          familyId={familyId}
+          member={member}
+          onClose={() => setEditing(false)}
+        />
+      ) : null}
     </div>
   );
 }

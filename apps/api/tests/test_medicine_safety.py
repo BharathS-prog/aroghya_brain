@@ -414,3 +414,155 @@ async def test_cost_saver_lists_generics_with_approximate_prices():
 
     assert all(item.price_label == "approximate" for item in output.suggestions)
     assert output.total_potential_saving_approx_inr == pytest.approx(22.0 + 17.0 + 80.0)
+
+
+async def test_condition_cautions_apply_without_age_and_include_tamil():
+    member = make_member(
+        MEMBER_APPA,
+        name="Krishnamurthy R",
+        dob=None,
+        conditions=["asthma", "ckd_stage_3"],
+    )
+    medications = [make_medicine("med-ibu", MEMBER_APPA, "Ibuprofen 400 mg")]
+    agent = MedicineSafetyAgent(rag=make_rag())
+
+    result = await agent.analyze(
+        members=[member],
+        medications=medications,
+        family_id=FAMILY_ID,
+        today=TODAY,
+    )
+
+    assert result.output is not None
+    cautions = [
+        finding for finding in result.output.findings if finding.category == "condition_caution"
+    ]
+    titles = {finding.title for finding in cautions}
+    assert titles == {"NSAID with kidney disease", "NSAID with asthma"}
+    for finding in cautions:
+        assert finding.severity == "high"
+        assert finding.medicine_names == ["Ibuprofen 400 mg"]
+        assert finding.question and "safe" in finding.question.lower()
+        assert finding.title_ta and finding.description_ta and finding.question_ta
+        assert finding.citations
+
+
+async def test_lab_cautions_use_latest_extracted_values():
+    member = make_member(MEMBER_APPA, name="Krishnamurthy R", dob="1968-03-12")
+    medications = [
+        make_medicine("med-metformin", MEMBER_APPA, "Metformin 500 mg", dosage="500 mg"),
+        make_medicine("med-atorva", MEMBER_APPA, "Atorvastatin 10 mg", dosage="10 mg"),
+    ]
+    labs = [
+        {
+            "id": "lab-old-creatinine",
+            "family_id": FAMILY_ID,
+            "member_id": MEMBER_APPA,
+            "test_name": "Creatinine",
+            "test_code": "creatinine",
+            "value_numeric": 1.0,
+            "unit": "mg/dL",
+            "flag": "normal",
+            "measured_at": "2026-01-10",
+        },
+        {
+            "id": "lab-new-creatinine",
+            "family_id": FAMILY_ID,
+            "member_id": MEMBER_APPA,
+            "test_name": "Serum Creatinine",
+            "test_code": "creatinine",
+            "value_numeric": 2.1,
+            "unit": "mg/dL",
+            "flag": "high",
+            "measured_at": "2026-06-10",
+        },
+        {
+            "id": "lab-alt",
+            "family_id": FAMILY_ID,
+            "member_id": MEMBER_APPA,
+            "test_name": "SGPT (ALT)",
+            "test_code": "alt",
+            "value_numeric": 55,
+            "unit": "U/L",
+            "flag": "high",
+            "measured_at": "2026-06-10",
+        },
+    ]
+    agent = MedicineSafetyAgent(rag=make_rag())
+
+    result = await agent.analyze(
+        members=[member],
+        medications=medications,
+        lab_results=labs,
+        family_id=FAMILY_ID,
+        today=TODAY,
+    )
+
+    assert result.output is not None
+    lab_findings = [finding for finding in result.output.findings if finding.category == "lab_flag"]
+    by_title = {finding.title: finding for finding in lab_findings}
+    assert set(by_title) == {
+        "Metformin with kidney lab changes",
+        "Statin with liver enzyme changes",
+    }
+    metformin = by_title["Metformin with kidney lab changes"]
+    assert metformin.severity == "high"
+    assert "2.1" in metformin.description
+    assert "Creatinine" in metformin.description
+    assert metformin.question and "Creatinine" in metformin.question
+    assert metformin.title_ta and metformin.description_ta and metformin.question_ta
+    statin = by_title["Statin with liver enzyme changes"]
+    assert statin.severity == "moderate"
+    assert "ALT" in statin.question
+    assert statin.medicine_names == ["Atorvastatin 10 mg"]
+    matrix_rows = {row.name: row for row in result.output.interaction_matrix[0].medicines}
+    assert matrix_rows["Metformin 500 mg"].severity == "high"
+    assert matrix_rows["Atorvastatin 10 mg"].severity == "moderate"
+
+
+async def test_normal_lab_values_do_not_create_lab_findings():
+    member = make_member(MEMBER_APPA, name="Krishnamurthy R", dob="1968-03-12")
+    medications = [make_medicine("med-metformin", MEMBER_APPA, "Metformin 500 mg")]
+    labs = [
+        {
+            "id": "lab-egfr",
+            "family_id": FAMILY_ID,
+            "member_id": MEMBER_APPA,
+            "test_name": "eGFR",
+            "test_code": "egfr",
+            "value_numeric": 88,
+            "unit": "mL/min",
+            "flag": "normal",
+            "measured_at": "2026-06-10",
+        },
+        {
+            "id": "lab-old-high",
+            "family_id": FAMILY_ID,
+            "member_id": MEMBER_APPA,
+            "test_name": "Creatinine",
+            "value_numeric": 2.0,
+            "flag": "high",
+            "measured_at": "2025-01-10",
+        },
+        {
+            "id": "lab-new-normal",
+            "family_id": FAMILY_ID,
+            "member_id": MEMBER_APPA,
+            "test_name": "Creatinine",
+            "value_numeric": 0.9,
+            "flag": "normal",
+            "measured_at": "2026-06-10",
+        },
+    ]
+    agent = MedicineSafetyAgent(rag=None)
+
+    result = await agent.analyze(
+        members=[member],
+        medications=medications,
+        lab_results=labs,
+        family_id=FAMILY_ID,
+        today=TODAY,
+    )
+
+    assert result.output is not None
+    assert [f for f in result.output.findings if f.category == "lab_flag"] == []

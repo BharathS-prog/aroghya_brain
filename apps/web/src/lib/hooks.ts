@@ -20,6 +20,7 @@ import type {
   MedicationOut,
   MedicineSafetyResponse,
   MemberOut,
+  MemberSafetyResponse,
   PilotProfileOut,
   PlanOut,
   StoredReminder,
@@ -41,6 +42,10 @@ export const queryKeys = {
   extraction: (documentId: string) => ["documents", documentId, "extraction"] as const,
   documentStatus: (documentId: string) => ["documents", documentId, "status"] as const,
   medicineSafety: (familyId: string) => ["families", familyId, "medicine-safety"] as const,
+  medications: (familyId: string, memberId: string) =>
+    ["families", familyId, "members", memberId, "medications"] as const,
+  memberSafety: (familyId: string, memberId: string) =>
+    ["families", familyId, "members", memberId, "medicine-safety"] as const,
   consents: ["consents"] as const,
   profile: ["profile"] as const,
   plans: ["plans"] as const,
@@ -67,6 +72,31 @@ export function useMember(familyId: string | undefined, memberId: string | undef
     enabled: Boolean(familyId && memberId),
     queryFn: () =>
       apiFetch<MemberOut>(`/api/v1/families/${familyId}/members/${memberId}`),
+  });
+}
+
+export function useUpdateMember(
+  familyId: string | undefined,
+  memberId: string | undefined,
+) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: Record<string, unknown>) =>
+      apiFetch<MemberOut>(`/api/v1/families/${familyId}/members/${memberId}`, {
+        method: "PATCH",
+        body: payload,
+      }),
+    onSuccess: (data) => {
+      if (familyId && memberId) {
+        queryClient.setQueryData(queryKeys.member(familyId, memberId), data);
+        queryClient.setQueryData<MemberOut[]>(
+          queryKeys.members(familyId),
+          (current) =>
+            current ? current.map((item) => (item.id === data.id ? data : item)) : current,
+        );
+      }
+      void queryClient.invalidateQueries({ queryKey: queryKeys.families });
+    },
   });
 }
 
@@ -124,6 +154,125 @@ export function useMedicineSafety(familyId: string | undefined) {
     queryFn: () =>
       apiFetch<MedicineSafetyResponse>(`/api/v1/families/${familyId}/medicine-safety`),
     retry: false,
+  });
+}
+
+export interface MedicationInput {
+  name: string;
+  dosage?: string | null;
+  frequency?: string | null;
+  is_active?: boolean;
+}
+
+export function useMemberMedications(
+  familyId: string | undefined,
+  memberId: string | undefined,
+) {
+  return useQuery({
+    queryKey: queryKeys.medications(familyId ?? "", memberId ?? ""),
+    enabled: Boolean(familyId && memberId),
+    queryFn: () =>
+      apiFetch<MedicationOut[]>(
+        `/api/v1/families/${familyId}/members/${memberId}/medications`,
+      ),
+  });
+}
+
+export function useMemberSafety(
+  familyId: string | undefined,
+  memberId: string | undefined,
+) {
+  return useQuery({
+    queryKey: queryKeys.memberSafety(familyId ?? "", memberId ?? ""),
+    enabled: Boolean(familyId && memberId),
+    queryFn: () =>
+      apiFetch<MemberSafetyResponse>(
+        `/api/v1/families/${familyId}/members/${memberId}/medicine-safety`,
+      ),
+    retry: false,
+  });
+}
+
+function invalidateMemberMedicineQueries(
+  queryClient: ReturnType<typeof useQueryClient>,
+  familyId: string | undefined,
+  memberId: string | undefined,
+) {
+  if (!familyId || !memberId) {
+    return;
+  }
+  void queryClient.invalidateQueries({ queryKey: queryKeys.medications(familyId, memberId) });
+  void queryClient.invalidateQueries({ queryKey: queryKeys.memberSafety(familyId, memberId) });
+  void queryClient.invalidateQueries({ queryKey: queryKeys.medicineSafety(familyId) });
+}
+
+export function useCreateMedication(
+  familyId: string | undefined,
+  memberId: string | undefined,
+) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: MedicationInput) =>
+      apiFetch<MedicationOut>(
+        `/api/v1/families/${familyId}/members/${memberId}/medications`,
+        { method: "POST", body: payload },
+      ),
+    onSuccess: () => {
+      invalidateMemberMedicineQueries(queryClient, familyId, memberId);
+    },
+  });
+}
+
+export function useUpdateMedication(
+  familyId: string | undefined,
+  memberId: string | undefined,
+) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { medicationId: string; patch: Partial<MedicationInput> }) =>
+      apiFetch<MedicationOut>(
+        `/api/v1/families/${familyId}/members/${memberId}/medications/${input.medicationId}`,
+        { method: "PATCH", body: input.patch },
+      ),
+    onSuccess: () => {
+      invalidateMemberMedicineQueries(queryClient, familyId, memberId);
+    },
+  });
+}
+
+export function useDeleteMedication(
+  familyId: string | undefined,
+  memberId: string | undefined,
+) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (medicationId: string) =>
+      apiFetch<void>(
+        `/api/v1/families/${familyId}/members/${memberId}/medications/${medicationId}`,
+        { method: "DELETE" },
+      ),
+    onSuccess: () => {
+      invalidateMemberMedicineQueries(queryClient, familyId, memberId);
+    },
+  });
+}
+
+export function useRunSafetyCheck(
+  familyId: string | undefined,
+  memberId: string | undefined,
+) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () =>
+      apiFetch<MemberSafetyResponse>(
+        `/api/v1/families/${familyId}/members/${memberId}/medicine-safety`,
+        { method: "POST" },
+      ),
+    onSuccess: (data) => {
+      if (familyId && memberId) {
+        queryClient.setQueryData(queryKeys.memberSafety(familyId, memberId), data);
+      }
+    },
   });
 }
 

@@ -279,3 +279,92 @@ def test_member_validation_error(client):
     )
     assert response.status_code == 422
     assert response.json()["error"]["code"] == "VALIDATION_ERROR"
+
+
+def test_patch_member_full_profile_updates_all_fields(client):
+    response = client.patch(
+        f"/api/v1/families/{FAMILY_ID}/members/{MEMBER_APPA}",
+        headers=auth_header(OWNER_ID),
+        json={
+            "display_name": "  Krishnamurthy Rao  ",
+            "relation": "father",
+            "date_of_birth": "1965-05-20",
+            "gender": "male",
+            "blood_group": "O-",
+            "preferred_language": "en",
+            "conditions": ["type_2_diabetes", "Hypertension", "", "asthma", "ASTHMA"],
+            "allergies": ["penicillin", " sulfa drugs "],
+            "emergency_contact_name": "  Lakshmi K  ",
+            "emergency_contact_phone": "+91 90000 00002",
+        },
+    )
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["display_name"] == "Krishnamurthy Rao"
+    assert body["relation"] == "father"
+    assert body["date_of_birth"] == "1965-05-20"
+    assert body["gender"] == "male"
+    assert body["blood_group"] == "O-"
+    assert body["preferred_language"] == "en"
+    assert body["conditions"] == ["type_2_diabetes", "Hypertension", "asthma"]
+    assert body["allergies"] == ["penicillin", "sulfa drugs"]
+    assert body["emergency_contact_name"] == "Lakshmi K"
+    assert body["emergency_contact_phone"] == "+91 90000 00002"
+
+
+def test_patch_member_accepts_age_and_alias_fields(client):
+    from datetime import date
+
+    response = client.patch(
+        f"/api/v1/families/{FAMILY_ID}/members/{MEMBER_AMMA}",
+        headers=auth_header(OWNER_ID),
+        json={
+            "age": 40,
+            "chronic_conditions": ["asthma"],
+            "emergency_contact": {"name": "Ravi", "phone": "9876543210"},
+        },
+    )
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["date_of_birth"] == f"{date.today().year - 40}-01-01"
+    assert body["conditions"] == ["asthma"]
+    assert body["emergency_contact_name"] == "Ravi"
+    assert body["emergency_contact_phone"] == "9876543210"
+
+
+def test_patch_member_validation_errors(client):
+    bad_blood = client.patch(
+        f"/api/v1/families/{FAMILY_ID}/members/{MEMBER_APPA}",
+        headers=auth_header(OWNER_ID),
+        json={"blood_group": "C+"},
+    )
+    assert bad_blood.status_code == 422
+    assert bad_blood.json()["error"]["code"] == "VALIDATION_ERROR"
+
+    bad_phone = client.patch(
+        f"/api/v1/families/{FAMILY_ID}/members/{MEMBER_APPA}",
+        headers=auth_header(OWNER_ID),
+        json={"emergency_contact_phone": "abc"},
+    )
+    assert bad_phone.status_code == 422
+
+    bad_age = client.patch(
+        f"/api/v1/families/{FAMILY_ID}/members/{MEMBER_APPA}",
+        headers=auth_header(OWNER_ID),
+        json={"age": 200},
+    )
+    assert bad_age.status_code == 422
+
+    blank_name = client.patch(
+        f"/api/v1/families/{FAMILY_ID}/members/{MEMBER_APPA}",
+        headers=auth_header(OWNER_ID),
+        json={"display_name": "   "},
+    )
+    assert blank_name.status_code == 422
+
+    empty = client.patch(
+        f"/api/v1/families/{FAMILY_ID}/members/{MEMBER_APPA}",
+        headers=auth_header(OWNER_ID),
+        json={},
+    )
+    assert empty.status_code == 422

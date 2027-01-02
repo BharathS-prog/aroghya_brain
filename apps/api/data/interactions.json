@@ -52,8 +52,8 @@
       ],
       "title": "Ibuprofen with aspirin",
       "severity": "moderate",
-      "mechanism": "Ibuprofen may reduce the heart-protective effect of low-dose aspirin and can add stomach irritation.",
-      "when_to_ask_doctor": "These medicines may interact. Discuss with your doctor before taking ibuprofen with aspirin.",
+      "mechanism": "Ibuprofen may reduce the heart-protective effect of low-dose aspirin and can add stomach irritation and bleeding risk.",
+      "when_to_ask_doctor": "These medicines may interact and raise bleeding risk. Discuss with your doctor before taking ibuprofen with aspirin.",
       "rag_query": "ibuprofen aspirin heart protection stomach bleeding interaction",
       "reviewed_by": "",
       "reviewed_at": ""
@@ -139,6 +139,76 @@
       "mechanism": "Cimetidine can reduce how the kidneys clear metformin, which may raise metformin levels in the body.",
       "when_to_ask_doctor": "These medicines may interact. Discuss with your doctor before using them together.",
       "rag_query": "metformin cimetidine kidney clearance interaction",
+      "reviewed_by": "",
+      "reviewed_at": ""
+    }
+  ],
+  "condition_cautions": [
+    {
+      "id": "nsaid_kidney_condition",
+      "title": "NSAID with kidney disease",
+      "ingredients": ["ibuprofen", "naproxen", "diclofenac", "aceclofenac", "ketorolac", "etoricoxib", "aspirin"],
+      "conditions": ["ckd", "chronic kidney disease", "kidney disease", "renal impairment", "renal insufficiency", "reduced kidney function"],
+      "severity": "high",
+      "mechanism": "NSAIDs can reduce blood flow to the kidneys. With a recorded kidney condition, they may make kidney function worse and can raise blood pressure.",
+      "when_to_ask_doctor": "This medicine may be risky with your recorded kidney condition. Ask your doctor before taking it.",
+      "rag_query": "NSAIDs chronic kidney disease kidney function caution",
+      "reviewed_by": "",
+      "reviewed_at": ""
+    },
+    {
+      "id": "nsaid_asthma_condition",
+      "title": "NSAID with asthma",
+      "ingredients": ["ibuprofen", "naproxen", "diclofenac", "aceclofenac", "ketorolac", "etoricoxib", "aspirin"],
+      "conditions": ["asthma", "bronchial asthma", "reactive airway disease"],
+      "severity": "high",
+      "mechanism": "In some people with asthma, NSAIDs can trigger wheezing or make breathing harder.",
+      "when_to_ask_doctor": "This medicine may be risky with your recorded asthma. Ask your doctor before taking it.",
+      "rag_query": "NSAIDs aspirin asthma wheezing caution",
+      "reviewed_by": "",
+      "reviewed_at": ""
+    },
+    {
+      "id": "metformin_kidney_condition",
+      "title": "Metformin with kidney disease",
+      "ingredients": ["metformin"],
+      "conditions": ["ckd", "chronic kidney disease", "kidney disease", "renal impairment", "renal insufficiency", "reduced kidney function"],
+      "severity": "moderate",
+      "mechanism": "Metformin is cleared by the kidneys. With a recorded kidney condition, the level may build up in the body.",
+      "when_to_ask_doctor": "Metformin works best when your kidney function is checked. Ask your doctor if your current dose is right.",
+      "rag_query": "metformin chronic kidney disease kidney function caution",
+      "reviewed_by": "",
+      "reviewed_at": ""
+    }
+  ],
+  "lab_cautions": [
+    {
+      "id": "metformin_renal_lab",
+      "title": "Metformin with kidney lab changes",
+      "ingredients": ["metformin"],
+      "lab_tests": [
+        {"name": "Creatinine", "aliases": ["creatinine", "serum creatinine", "s creatinine"], "high_above": 1.3},
+        {"name": "eGFR", "aliases": ["egfr", "gfr", "estimated gfr", "glomerular filtration rate"], "low_below": 60}
+      ],
+      "severity": "high",
+      "mechanism": "Metformin is cleared by the kidneys. A high creatinine or a low eGFR may mean the kidneys are not clearing it well, so the level can build up.",
+      "when_to_ask_doctor": "Your latest kidney test is outside the usual range. Ask your doctor if your metformin dose is still right for your kidneys.",
+      "rag_query": "metformin high creatinine low eGFR kidney function caution",
+      "reviewed_by": "",
+      "reviewed_at": ""
+    },
+    {
+      "id": "statin_liver_lab",
+      "title": "Statin with liver enzyme changes",
+      "ingredients": ["atorvastatin", "simvastatin", "rosuvastatin"],
+      "lab_tests": [
+        {"name": "ALT", "aliases": ["alt", "sgpt", "alanine aminotransferase"], "high_above": 40},
+        {"name": "AST", "aliases": ["ast", "sgot", "aspartate aminotransferase"], "high_above": 40}
+      ],
+      "severity": "moderate",
+      "mechanism": "Statins are mostly processed by the liver. Raised liver enzymes on a recent report may need a check before the same statin is continued.",
+      "when_to_ask_doctor": "Your latest liver enzyme report is above the usual range. Ask your doctor if this statin is still right for you.",
+      "rag_query": "statin atorvastatin elevated liver enzymes ALT AST caution",
       "reviewed_by": "",
       "reviewed_at": ""
     }

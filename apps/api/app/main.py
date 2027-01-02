@@ -23,7 +23,17 @@ from .rate_limit import (
     set_emergency_rate_limit,
     set_upload_rate_limit,
 )
-from .routers import care, documents, families, me, medicine_safety, members, pilot, signup
+from .routers import (
+    care,
+    documents,
+    families,
+    me,
+    medications,
+    medicine_safety,
+    members,
+    pilot,
+    signup,
+)
 from .services.embeddings import LocalEmbeddings
 from .services.error_metrics import ErrorMetrics
 from .services.ocr import OCRService
@@ -95,6 +105,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(documents.router, prefix=settings.api_prefix)
     app.include_router(documents.family_router, prefix=settings.api_prefix)
     app.include_router(medicine_safety.router, prefix=settings.api_prefix)
+    app.include_router(medications.router, prefix=settings.api_prefix)
     app.include_router(care.router, prefix=settings.api_prefix)
     app.include_router(care.public_router, prefix=settings.api_prefix)
     app.include_router(me.router, prefix=settings.api_prefix)

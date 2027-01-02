@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 from tests.conftest import (
+    EDITOR_ID,
     FAMILY_ID,
     MEMBER_AMMA,
     MEMBER_APPA,
     MEMBER_PAATTI,
     OTHER_FAMILY_ID,
+    OTHER_MEMBER,
     OUTSIDER_ID,
     OWNER_ID,
     VIEWER_ID,
@@ -221,3 +223,102 @@ def test_endpoint_degrades_cleanly_when_embeddings_are_unavailable(api_app, clie
         for finding in body["findings"]
     )
     assert body["cost_savings"]
+
+
+def test_member_medicine_safety_endpoint_uses_medicines_and_latest_labs(
+    api_app, client, fake_gateway
+):
+    _seed_family_medicines(fake_gateway)
+    fake_gateway.add(
+        "lab_results",
+        id="lab-appa-creatinine",
+        family_id=FAMILY_ID,
+        member_id=MEMBER_APPA,
+        test_name="Creatinine",
+        test_code="creatinine",
+        value_numeric=2.2,
+        unit="mg/dL",
+        flag="high",
+        measured_at="2026-06-10",
+    )
+    api_app.state.embeddings = FakeEmbeddings()
+    base = f"/api/v1/families/{FAMILY_ID}/members/{MEMBER_APPA}/medicine-safety"
+
+    response = client.get(base, headers=auth_header(OWNER_ID))
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["family_id"] == FAMILY_ID
+    assert body["member_id"] == MEMBER_APPA
+    assert body["member_name"] == "Krishnamurthy R"
+    assert body["overall_level"] == "high_risk"
+    assert body["active_medicine_count"] == 1
+    assert body["total_medicine_count"] == 1
+    assert "not a doctor" in body["disclaimer"].lower()
+    lab_findings = [f for f in body["findings"] if f["category"] == "lab_flag"]
+    assert len(lab_findings) == 1
+    finding = lab_findings[0]
+    assert finding["member_id"] == MEMBER_APPA
+    assert finding["medicine_names"] == ["Glycomet 500"]
+    assert finding["title"] == "Metformin with kidney lab changes"
+    assert finding["question"]
+    assert finding["title_ta"] and finding["description_ta"] and finding["question_ta"]
+    assert all(f["member_id"] == MEMBER_APPA for f in body["findings"])
+
+    rerun = client.post(base, headers=auth_header(EDITOR_ID))
+    assert rerun.status_code == 200
+    assert rerun.json()["overall_level"] == "high_risk"
+
+    viewer = client.get(base, headers=auth_header(VIEWER_ID))
+    assert viewer.status_code == 200
+
+    outsider = client.get(base, headers=auth_header(OUTSIDER_ID))
+    assert outsider.status_code == 404
+    assert outsider.json()["error"]["code"] == "NOT_FOUND"
+
+    # A member with no medicines and no lab flags is safe.
+    safe_member = fake_gateway.add(
+        "family_members",
+        family_id=FAMILY_ID,
+        display_name="New Member",
+        relation="other",
+        conditions=[],
+        allergies=[],
+    )
+    safe = client.get(
+        f"/api/v1/families/{FAMILY_ID}/members/{safe_member['id']}/medicine-safety",
+        headers=auth_header(OWNER_ID),
+    )
+    assert safe.status_code == 200
+    assert safe.json()["overall_level"] == "safe"
+    assert safe.json()["findings"] == []
+
+    missing = client.get(
+        f"/api/v1/families/{FAMILY_ID}/members/{OTHER_MEMBER}/medicine-safety",
+        headers=auth_header(OWNER_ID),
+    )
+    assert missing.status_code == 404
+
+
+def test_family_safety_endpoint_includes_lab_flags(api_app, client, fake_gateway):
+    _seed_family_medicines(fake_gateway)
+    fake_gateway.add(
+        "lab_results",
+        id="lab-appa-creatinine",
+        family_id=FAMILY_ID,
+        member_id=MEMBER_APPA,
+        test_name="Creatinine",
+        test_code="creatinine",
+        value_numeric=2.2,
+        unit="mg/dL",
+        flag="high",
+        measured_at="2026-06-10",
+    )
+    api_app.state.embeddings = FakeEmbeddings()
+
+    response = client.get(
+        f"/api/v1/families/{FAMILY_ID}/medicine-safety",
+        headers=auth_header(OWNER_ID),
+    )
+    assert response.status_code == 200, response.text
+    lab_flags = [f for f in response.json()["findings"] if f["category"] == "lab_flag"]
+    assert any(f["member_id"] == MEMBER_APPA for f in lab_flags)

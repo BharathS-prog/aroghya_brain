@@ -342,3 +342,28 @@ def test_qr_and_html_render_helpers():
     assert "&lt;script&gt;alert(1)&lt;/script&gt;" in html
     assert "Emergency Health Summary" in html
     assert "Lakshmi" in html
+
+
+def test_emergency_summary_uses_updated_member_profile(client, fake_gateway):
+    _seed_emergency(fake_gateway)
+    updated = client.patch(
+        f"/api/v1/families/{FAMILY_ID}/members/{MEMBER_APPA}",
+        headers=auth_header(OWNER_ID),
+        json={
+            "blood_group": "O-",
+            "conditions": ["asthma", "hypertension"],
+            "allergies": ["sulfa_drugs"],
+            "emergency_contact_name": "Ravi",
+            "emergency_contact_phone": "9876543210",
+        },
+    )
+    assert updated.status_code == 200, updated.text
+
+    response = _create_link(client)
+    assert response.status_code == 201, response.text
+    summary = response.json()["summary"]
+    assert summary["blood_group"] == "O-"
+    assert summary["conditions"] == ["asthma", "hypertension"]
+    assert summary["allergies"] == ["sulfa_drugs"]
+    assert summary["emergency_contact"] == {"name": "Ravi", "phone": "9876543210"}
+    assert [item["name"] for item in summary["active_medicines"]] == ["Metformin"]

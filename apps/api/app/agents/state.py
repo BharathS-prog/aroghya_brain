@@ -101,6 +101,10 @@ class Finding(BaseModel):
     member_name: str | None = None
     medicine_ids: list[str] = Field(default_factory=list)
     medicine_names: list[str] = Field(default_factory=list)
+    question: str | None = Field(default=None, max_length=400)
+    title_ta: str | None = Field(default=None, max_length=200)
+    description_ta: str | None = Field(default=None, max_length=600)
+    question_ta: str | None = Field(default=None, max_length=400)
 
 
 class ExtractedDocument(BaseModel):
@@ -223,6 +227,30 @@ class MedicineSafetyResponse(BaseModel):
     total_potential_saving_approx_inr: float = 0.0
     prices_approximate: bool = True
     price_note: str = "All prices are approximate and may vary by pharmacy, pack size and city."
+    degraded_agents: list[str] = Field(default_factory=list)
+    errors: list[str] = Field(default_factory=list)
+    unreviewed_items: list[str] = Field(default_factory=list)
+    review_notice: str | None = None
+    disclaimer: str = (
+        "Arogya Brain is not a doctor. These are safety notes for discussion only, "
+        "not a diagnosis or prescription. Do not start, stop or change any medicine "
+        "without your doctor."
+    )
+
+
+OverallSafetyLevel = Literal["safe", "caution", "high_risk"]
+
+
+class MemberSafetyResponse(BaseModel):
+    """Response for the member-scoped medicine safety workspace."""
+
+    family_id: str
+    member_id: str
+    member_name: str
+    overall_level: OverallSafetyLevel = "safe"
+    findings: list[Finding] = Field(default_factory=list)
+    active_medicine_count: int = 0
+    total_medicine_count: int = 0
     degraded_agents: list[str] = Field(default_factory=list)
     errors: list[str] = Field(default_factory=list)
     unreviewed_items: list[str] = Field(default_factory=list)
